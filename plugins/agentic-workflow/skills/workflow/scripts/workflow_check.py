@@ -9,21 +9,27 @@ and a prompt that re-derives them drifts.
 What is checked, in order:
 
 * the layout -- ``roadmap.md``, ``AGENTS.md``, ``CLAUDE.md``, ``docs/features/``,
-  ``docs/deferred.md``, ``docs/weak-spots.md``, ``docs/retros/``;
+  ``docs/weak-spots.md``, ``docs/retros/``;
 * balanced code fences in every file parsed below, since an unclosed one
   hides every heading after it;
 * the sections the skills read -- ``AGENTS.md`` → Domain rules for code
   review, Release model, Weak spots; ``CLAUDE.md`` → Commands, Models;
 * the ``## Models`` table -- one row per tier, every floor and recommendation
   a model named on the order line, no recommendation below its floor;
-* ``roadmap.md`` -- Direction, Features, Done, Backlog; every Features row
-  carries a valid status; a row at ``planned`` or later links a folder that
-  exists, no two rows link the same folder, and every folder has a row whose
-  status agrees with the file. A signed-off feature moves to ``## Done``, and
-  a folder linked from there counts as ``done``. The optional ``After``
-  column of ``## Features`` lists, comma-separated, the features a row cannot
-  start before: every entry names a row in ``## Features`` or ``## Done``,
-  and the entries form no cycle;
+* ``roadmap.md`` -- a ``## Direction`` section, and no ``## Features``,
+  ``## Done`` or ``## Backlog`` section: the work items are GitHub issues,
+  and a second index in a file is one that drifts;
+* the plan in GitHub issues, read through ``plan_issues.py`` beside this
+  script (its docstring has the conventions). Every feature issue is titled
+  ``Feature: <slug>`` and carries a valid status, no two share a slug; a
+  feature at ``planned`` or later has a folder, an earlier one has none, and
+  every folder has a feature issue whose status agrees with the file (a
+  closed issue is ``done``). The "blocked by" links between features form no
+  cycle. While a feature is ``planned``, ``building`` or ``built``, every
+  chunk heading whose task boxes are not all ticked has a chunk issue under
+  the feature, none of its chunk issues is still a ``candidate``, and every
+  open one names a chunk the file has a heading for. A ``done`` feature has
+  no open chunk issue;
 * every ``docs/features/<slug>/feature.md`` -- frontmatter ``status`` (one a
   feature folder can hold: ``planned`` and later), ``depends-on``,
   ``dark-ship``, ``checkpoint``; a ``## Chunks`` section with
@@ -51,19 +57,26 @@ Exit status is 0 when nothing fails, 1 otherwise. Each finding is one line,
 Usage::
 
     python skills/workflow/scripts/workflow_check.py [--root <repo>]
+        [--issues <snapshot.json> | --offline]
+
+The issues are read from GitHub with ``gh api``. ``--issues`` reads a
+snapshot written by ``plan_issues.py show --out`` instead. ``--offline``
+skips every rule that needs the issues and says so on its last line; without
+it, issues that cannot be read are a finding, never a silent pass.
 """
 
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import importlib.util
 import re
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 STATUSES = ("idea", "outlined", "planned", "building", "built", "done")
-"""Feature status values, in order (``roadmap.md`` → "Status values")."""
+"""Feature status values, in order (``reference/issues.md``)."""
 
 FOLDER_STATUSES = STATUSES[2:]
 """Statuses at which ``docs/features/<slug>/`` must exist."""
@@ -79,14 +92,18 @@ REQUIRED_PATHS = (
     "AGENTS.md",
     "CLAUDE.md",
     "docs/features",
-    "docs/deferred.md",
     "docs/weak-spots.md",
     "docs/retros",
 )
 
 AGENTS_SECTIONS = ("Domain rules for code review", "Release model", "Weak spots")
 CLAUDE_SECTIONS = ("Commands", "Models")
-ROADMAP_SECTIONS = ("Direction", "Features", "Done", "Backlog")
+ROADMAP_SECTIONS = ("Direction",)
+ROADMAP_MOVED = ("Features", "Done", "Backlog")
+"""Sections that were the plan before it moved to GitHub issues."""
+IN_FLIGHT = FOLDER_STATUSES[:-1]
+"""Statuses at which a feature's unbuilt chunks each need a chunk issue."""
+ANY_BOX = re.compile(r"^\s*- \[([ xX])\]", re.M)
 FEATURE_SECTIONS = ("Chunks", "Test checkpoint")
 FRONTMATTER_KEYS = ("status", "depends-on", "dark-ship", "checkpoint")
 
@@ -107,18 +124,8 @@ FEATURE_BRANCH = "feature branch"
 
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 CHUNK_HEADING = re.compile(r"^###\s+(\S+)\s+[—-]+\s+\S")
-FEATURE_ROW = re.compile(r"^\|\s*(.+?)\s*\|\s*([^|]+?)\s*\|")
-"""The first two cells of a ``## Features`` row: the name and the status.
-
-Anchored on the first two cells only, and the status cell is matched as
-"everything up to the next pipe" rather than one token, so a table with a
-fourth column, or a status written ``building (paused)``, still yields rows.
-Silently yielding none would disable every folder-to-row check below."""
-ROW_LINK = re.compile(r"^\[([^\]]+)\]\(([^)]+)\)$")
 DEPENDS_ENTRY = re.compile(r"^([A-Za-z0-9][\w.-]*)/(\S+)")
 BACKTICKED = re.compile(r"`([^`]+)`")
-AFTER_NONE = frozenset({"", "-", "—", "–"})
-"""An ``After`` cell reading as "waits on nothing"."""
 BUILD_MODEL = re.compile(r"^Build model:\s*\S", re.M)
 """The closing line ``/plan`` writes and ``/build`` refuses to start without."""
 
@@ -413,91 +420,35 @@ def check_models(root: Path, report: Report) -> None:
                 )
 
 
-def roadmap_rows(text: str) -> list[tuple[str, str | None, str]]:
-    """``(name, linked path or None, status)`` for each ``## Features`` row."""
-    features = sections(text, 2).get("features", "")
-    rows = []
-    for line in features.splitlines():
-        match = FEATURE_ROW.match(line.strip())
-        if not match:
+def _load_plan_issues():
+    """``plan_issues.py`` beside this script, loaded by path: the script is run
+    as a file from the plugin, never installed as a package."""
+    name = "_workflow_plan_issues"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(
+        name, Path(__file__).resolve().with_name("plan_issues.py")
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def chunk_boxes_ticked(feature_text: str, number: str) -> bool:
+    """True when chunk ``number`` has task boxes and every one is ticked."""
+    body: list[str] = []
+    inside = False
+    for line in sections(feature_text, 2).get("chunks", "").splitlines():
+        heading = CHUNK_HEADING.match(line)
+        if heading:
+            inside = heading.group(1) == number
             continue
-        name, status = match.groups()
-        if name.lower() == "feature" or set(name) <= {"-", ":", " "}:
-            continue
-        link = ROW_LINK.match(name)
-        if link:
-            rows.append((link.group(1), link.group(2), status))
-        else:
-            rows.append((name.strip("`"), None, status))
-    return rows
-
-
-def slug_of(link: str) -> str:
-    """The feature slug a row's link points at -- its folder name.
-
-    Keyed on the path, never the link text: a row may legitimately read
-    ``[Billing API](docs/features/w8-billing-api/feature.md)``, and matching
-    on ``Billing API`` would report the folder as unlisted. A row may also
-    link the folder itself rather than its ``feature.md``, so a link not
-    ending in ``.md`` is already the slug.
-
-    The test is for ``.md`` specifically, not for "has a suffix": a folder
-    named ``v1.2-alpha`` looks suffixed (``.2-alpha``) and would otherwise
-    resolve to its parent, leaving the real folder reported as unlisted.
-    """
-    path = PurePosixPath(link)
-    return path.parent.name if path.suffix.lower() == ".md" else path.name
-
-
-def done_links(text: str) -> list[str]:
-    """Every folder linked from ``## Done``.
-
-    A signed-off feature moves out of ``## Features`` into ``## Done`` -- that
-    is where the lifecycle ends, and the row keeps its link when the feature
-    has a folder. Without this a ``done`` feature would be reported as having
-    no row the moment the human signs it off, which is the one transition the
-    check must not punish.
-    """
-    done = sections(text, 2).get("done", "")
-    return [
-        match.group(2)
-        for line in done.splitlines()
-        for cell in [line.strip().strip("|").split("|")[0].strip()]
-        if (match := ROW_LINK.match(cell))
-    ]
-
-
-def table(text: str) -> list[dict[str, str]]:
-    """Body rows of the first Markdown table in ``text``, keyed by lower-cased
-    header cell, so a column is found by its name rather than its position."""
-    lines: list[list[str]] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("|"):
-            if lines:
-                break
-            continue
-        lines.append([cell.strip() for cell in stripped.strip("|").split("|")])
-    if not lines:
-        return []
-    header = [cell.lower() for cell in lines[0]]
-    return [
-        dict(zip(header, row))
-        for row in lines[1:]
-        if not all(set(cell) <= set("-: ") for cell in row)
-    ]
-
-
-def row_slug(cell: str) -> str:
-    """The slug a table row names: its folder when linked, else its name."""
-    link = ROW_LINK.match(cell)
-    return slug_of(link.group(2)) if link else cell.strip("`")
-
-
-def after_entries(cell: str) -> list[str]:
-    """The features an ``After`` cell names, comma-separated; a dash is none."""
-    entries = (entry.strip().strip("`").strip() for entry in cell.split(","))
-    return [entry for entry in entries if entry not in AFTER_NONE]
+        if inside:
+            body.append(line)
+    boxes = ANY_BOX.findall("\n".join(body))
+    return bool(boxes) and all(box in "xX" for box in boxes)
 
 
 def _cycle(graph: dict[str, list[str]]) -> list[str] | None:
@@ -523,68 +474,104 @@ def _cycle(graph: dict[str, list[str]]) -> list[str] | None:
     return None
 
 
-def check_after(text: str, report: Report) -> None:
-    """Every ``After`` entry names a roadmap row, and together they form no
-    cycle. A table without the column declares nothing, so passes as is."""
-    parts = sections(text, 2)
-    rows = table(parts.get("features", ""))
-    known = {
-        row_slug(next(iter(row.values()), ""))
-        for part in ("features", "done")
-        for row in table(parts.get(part, ""))
-    }
-    graph: dict[str, list[str]] = {}
-    for row in rows:
-        slug = row_slug(next(iter(row.values()), ""))
-        entries = after_entries(row.get("after", ""))
-        for entry in entries:
-            if entry not in known:
-                report.fail(
-                    "roadmap.md", f"`{slug}` is after `{entry}`, which has no row"
-                )
-        graph[slug] = [entry for entry in entries if entry in known]
-    cycle = _cycle(graph)
-    if cycle:
-        loop = " → ".join(f"`{slug}`" for slug in cycle)
-        report.fail("roadmap.md", f"`After` entries form a cycle: {loop}")
-
-
-def check_roadmap(root: Path, report: Report) -> dict[str, str]:
-    """Check ``roadmap.md`` and return ``{folder slug: status}`` for linked rows."""
+def check_roadmap(root: Path, report: Report) -> None:
+    """``roadmap.md`` holds the direction, and no index of the work items."""
     path = root / "roadmap.md"
     if not path.exists():
-        return {}
+        return
     text = read_text(path, "roadmap.md", report)
     if text is None:
-        return {}
+        return
     for title in ROADMAP_SECTIONS:
         if not has_section(text, 2, title):
             report.fail("roadmap.md", f"missing section `## {title}`")
-    check_after(text, report)
+    for title in ROADMAP_MOVED:
+        if has_section(text, 2, title):
+            report.fail(
+                "roadmap.md",
+                f"still has a `## {title}` section; the work items are GitHub "
+                "issues (`workflow init` migrates them)",
+            )
+
+
+def _ref(feature: dict) -> str:
+    return f"issue #{feature.get('number')}"
+
+
+def check_plan(root: Path, report: Report, plan: dict) -> dict[str, str]:
+    """Check the feature issues and return ``{slug: status}`` for each."""
     statuses: dict[str, str] = {}
-    for name, link, status in roadmap_rows(text):
-        if status not in STATUSES:
-            report.fail("roadmap.md", f"`{name}` has unknown status `{status}`")
+    graph: dict[str, list[str]] = {}
+    for feature in plan.get("features", []):
+        ref, slug, status = _ref(feature), feature.get("slug"), feature.get("status")
+        if not slug:
+            report.fail(ref, f"title `{feature.get('title')}` is not `Feature: <slug>`")
             continue
-        if status in FOLDER_STATUSES:
-            if link is None:
-                report.fail("roadmap.md", f"`{name}` is `{status}` but links no folder")
-            elif not (root / link).exists():
-                report.fail("roadmap.md", f"`{name}` links `{link}`, which is missing")
-            else:
-                slug = slug_of(link)
-                if slug in statuses:
-                    report.fail("roadmap.md", f"two rows link `{slug}`")
-                statuses[slug] = status
-        elif link is not None:
-            report.fail("roadmap.md", f"`{name}` is `{status}` but links a folder")
-    for link in done_links(text):
-        if (root / link).exists():
-            statuses.setdefault(slug_of(link), "done")
+        if slug in statuses:
+            report.fail(ref, f"a second feature issue for `{slug}`")
+            continue
+        if status not in STATUSES:
+            shown = f"unknown status `{status}`" if status else "no `status:` label"
+            report.fail(ref, f"`{slug}` has {shown}")
+            continue
+        statuses[slug] = status
+        graph[slug] = [entry.split("/")[0] for entry in feature.get("after", [])]
+        folder = root / "docs" / "features" / slug
+        if status in FOLDER_STATUSES and not folder.is_dir():
+            # A feature that closed before the project had folders (a migrated
+            # legacy phase) is done with none, and that is its honest state.
+            if status != "done":
+                report.fail(ref, f"`{slug}` is `{status}` but has no folder")
+        elif status not in FOLDER_STATUSES and folder.is_dir():
+            report.fail(ref, f"`{slug}` is `{status}` but has a folder")
+        check_chunk_issues(report, feature, folder / "feature.md")
+    cycle = _cycle(graph)
+    if cycle:
+        loop = " → ".join(f"`{slug}`" for slug in cycle)
+        report.fail("issues", f"blocked-by links between features form a cycle: {loop}")
     return statuses
 
 
-def check_features(root: Path, report: Report, index: dict[str, str]) -> None:
+def check_chunk_issues(report: Report, feature: dict, feature_md: Path) -> None:
+    """A feature's chunk issues against the chunk headings of its file."""
+    ref, slug, status = _ref(feature), feature["slug"], feature["status"]
+    chunks = feature.get("chunks", [])
+    if status == "done":
+        for chunk in chunks:
+            if chunk.get("state") == "open":
+                report.fail(
+                    ref, f"`{slug}` is done but chunk issue #{chunk['number']} is open"
+                )
+        return
+    if status not in IN_FLIGHT or not feature_md.is_file():
+        return
+    try:
+        text = feature_md.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return  # reported against the file itself by check_features
+    numbers = chunk_numbers(text)
+    by_id = {chunk.get("id"): chunk for chunk in chunks}
+    for number in numbers:
+        if number not in by_id and not chunk_boxes_ticked(text, number):
+            report.fail(ref, f"`{slug}` chunk `{number}` has no chunk issue")
+    for chunk in chunks:
+        if chunk.get("candidate"):
+            report.fail(
+                ref,
+                f"chunk issue #{chunk['number']} is still a `candidate` "
+                f"while `{slug}` is `{status}`",
+            )
+        elif chunk.get("state") == "open" and chunk.get("id") not in numbers:
+            report.fail(
+                ref,
+                f"chunk issue #{chunk['number']} names chunk `{chunk.get('id')}`, "
+                "which feature.md has no heading for",
+            )
+
+
+def check_features(root: Path, report: Report, index: dict[str, str] | None) -> None:
+    """Every feature folder. ``index`` is ``{slug: status}`` from the feature
+    issues, or None when the issues were not read (``--offline``)."""
     features_dir = root / "docs" / "features"
     if not features_dir.is_dir():
         return
@@ -626,13 +613,13 @@ def check_features(root: Path, report: Report, index: dict[str, str]) -> None:
         status = meta.get("status", "")
         if "status" in meta and status not in FOLDER_STATUSES:
             report.fail(rel, f"status `{status}` is not one a feature folder can hold")
-        if slug not in index:
-            report.fail(
-                "roadmap.md", f"no row in `## Features` or `## Done` links `{rel}`"
-            )
+        if index is None:
+            pass
+        elif slug not in index:
+            report.fail(rel, f"no feature issue is titled `Feature: {slug}`")
         elif "status" in meta and index[slug] != status:
             report.fail(
-                rel, f"status `{status}` disagrees with roadmap.md `{index[slug]}`"
+                rel, f"status `{status}` disagrees with its issue's `{index[slug]}`"
             )
         for title in FEATURE_SECTIONS:
             if not has_section(text, 2, title):
@@ -728,13 +715,27 @@ def check_weak_spots(root: Path, report: Report) -> None:
         )
 
 
-def run(root: Path) -> Report:
+def run(root: Path, plan: dict | None = None, offline: bool = False) -> Report:
+    """Check the project at ``root``.
+
+    ``plan`` is a snapshot from ``plan_issues.py``; without one the issues are
+    read from GitHub, unless ``offline`` skips the rules that need them.
+    """
     report = Report()
     check_layout(root, report)
     check_fences(root, report)
     check_sections(root, report)
     check_models(root, report)
-    index = check_roadmap(root, report)
+    check_roadmap(root, report)
+    index: dict[str, str] | None = None
+    if plan is None and not offline:
+        issues = _load_plan_issues()
+        try:
+            plan = issues.load(root)
+        except issues.PlanError as error:
+            report.fail("issues", f"could not be read: {error}")
+    if plan is not None:
+        index = check_plan(root, report, plan)
     check_features(root, report, index)
     check_weak_spots(root, report)
     return report
@@ -743,13 +744,29 @@ def run(root: Path) -> Report:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repo root")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--issues", type=Path, help="a plan_issues.py snapshot")
+    source.add_argument(
+        "--offline", action="store_true", help="skip the rules that need the issues"
+    )
     args = parser.parse_args(argv)
-    report = run(args.root.resolve())
+    root = args.root.resolve()
+    plan = None
+    if args.issues:
+        issues = _load_plan_issues()
+        try:
+            plan = issues.load(root, args.issues)
+        except issues.PlanError as error:
+            print(f"issues: could not be read: {error}")
+            print("workflow check: 1 finding(s)")
+            return 1
+    report = run(root, plan, offline=args.offline)
     for line in report.findings:
         print(line)
-    print(
-        f"workflow check: {'OK' if report.ok else f'{len(report.findings)} finding(s)'}"
-    )
+    verdict = "OK" if report.ok else f"{len(report.findings)} finding(s)"
+    if args.offline:
+        verdict += " (offline: the GitHub issues were not checked)"
+    print(f"workflow check: {verdict}")
     return 0 if report.ok else 1
 
 

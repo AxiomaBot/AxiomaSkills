@@ -20,7 +20,7 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
 ## Arguments
 
 - `<feature>` is a folder under `docs/features/`. A **legacy phase** — one
-  named in `roadmap.md` → `## Done` with no folder — is also valid: its data
+  whose feature issue is closed and which has no folder — is also valid: its data
   is the project's own pre-migration archive (e.g. `docs/archive/`) and the
   PRs, and the report says which archived set it read.
 - Run after the checkpoint is signed off (`status: done`). Checkpoint-found
@@ -38,7 +38,7 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
 
 - **The only files you write are the report and `docs/weak-spots.md`.** No
   code, no plugin skill files, no `AGENTS.md`, `CLAUDE.md`, `roadmap.md`, no
-  feature or chunk files. Edits to those are *proposals in the report*,
+  feature or chunk files, and no issue: not a comment, a label or a new one. Edits to those are *proposals in the report*,
   quoted, for the user to approve — a retro that silently rewrites the process
   it is judging leaves no audit trail.
 - **Evidence, not impression.** Every finding cites its PR, its round, and the
@@ -72,7 +72,7 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
    error this step exists to avoid.
    On each PR's **final** head, also check that every security-relevant
    non-blocking finding and every `## Needs broader manual review` item ended
-   in a fix, a `docs/deferred.md` entry, or a verification in the thread. That
+   in a fix, a deferred issue, or a verification in the thread. That
    drain rule is what this workflow relies on in place of a harvest step, and
    this is the only thing that audits it; one left in a thread is a finding
    here whatever else went well.

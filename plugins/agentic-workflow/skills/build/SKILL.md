@@ -36,15 +36,14 @@ Commands — use those, never a remembered variant.
   to pass near it. A literal `None — <why>` has nothing to attack.
 - Shared/core services are sacred: run the full suite after touching them.
 - Stay inside the chunk's scope. A bug, cleanup or test gap you find that is
-  not in the plan is appended to `docs/deferred.md` as an Actionable entry
-  (its format is in the file's header) — never chased.
-- A deferred entry the chunk file pulled in is closed in place when its task
-  lands: `- **Resolved:** <feature>/<n> — <what closed it>`, per the format in
-  `docs/deferred.md`'s header. **Leave the PR number out.** The header shows
-  it because a fix landing on an open PR has one; you do not, since you write
-  this before the PR exists, and filling it in afterwards would leave an
-  uncommitted edit sitting on top of a pushed, already-reviewed head. The
-  feature and chunk identify the change.
+  not in the plan is filed as a deferred issue — never chased. The format,
+  the command (`plan_issues.py create --kind deferred`, under this chunk's
+  issue or its feature's) and the rule to search for an existing one first
+  are in `${CLAUDE_PLUGIN_ROOT}/reference/issues.md`.
+- A deferred issue the chunk file pulled in is closed by the PR that lands
+  its task: it gets a `Closes #<n>` line in the PR body. Nothing in the
+  repository records it, and you never close it by hand — an issue closed
+  before the merge claims work `main` does not have yet.
 - Run the lint, format and test commands before declaring any task done.
 
 ## Self-review
@@ -77,10 +76,13 @@ the chunk has no runtime surface.
    Commit its edits.
 3. Push and open the chunk as its own small, non-draft PR into `main` — small
    enough for one complete review. Body: what it does, the chunk it lands,
-   the invariants it satisfies.
+   the invariants it satisfies, then one `Closes #<n>` line for the chunk's
+   issue (`plan_issues.py show` lists it under its feature) and one for each
+   deferred issue whose task landed. A task that did not land keeps its
+   deferred issue open: leave its line out.
 4. Run the `pr-review` skill.
 5. Report: what was built, tests, the `/code-review` outcome, the verify
-   result, deferred entries added or closed, both verdicts, and the next
+   result, deferred issues filed or set to close, both verdicts, and the next
    step — a blocking verdict, a `## Needs broader manual review` item, or a
    security-relevant non-blocking finding → the `fix-review` skill, push,
    `pr-review` again; anything else is a **stop**: squash-merge once CI is

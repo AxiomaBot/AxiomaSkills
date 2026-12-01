@@ -32,7 +32,7 @@ Expose the stored widgets to a demo caller through `demo_list()`, gated by
 
 ## Out of scope
 
-- Sorting the list (`docs/deferred.md` → "Widget list is unsorted").
+- Sorting the list (deferred issue #8, "Widget list is unsorted").
 - Any persistence, and any HTTP surface.
 
 ## Test strategy

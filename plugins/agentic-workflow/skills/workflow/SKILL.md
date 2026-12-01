@@ -8,11 +8,13 @@ argument-hint: init | check
 **Tier:** coding (floor sonnet) — stop if this session is below it; never
 switch the session down.
 
-Every other skill reads this layout by path and by heading: `roadmap.md` for
-the feature index, `docs/features/<slug>/feature.md` for a feature, its
-`chunks/` for build contracts, `docs/weak-spots.md` for the recurring
-mistakes, and named sections of `AGENTS.md` and `CLAUDE.md`. `check` verifies
-all of that; `init` writes the skeleton `check` expects.
+The plan's work items are GitHub issues, and every other skill reads the
+rest of the layout by path and by heading: `roadmap.md` for the direction,
+`docs/features/<slug>/feature.md` for a feature, its `chunks/` for build
+contracts, `docs/weak-spots.md` for the recurring mistakes, and named
+sections of `AGENTS.md` and `CLAUDE.md`. The issue conventions are in
+`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`. `check` verifies the files and
+the issues against each other; `init` writes the skeleton `check` expects.
 
 ## `check`
 
@@ -23,6 +25,11 @@ stdlib-only):
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/workflow_check.py
 ```
+
+It reads the issues with `gh api`. Where GitHub cannot be reached, issues
+that cannot be read are a finding, never a pass; `--offline` checks the files
+alone and says on its last line that the issues were not checked. Report an
+offline run as exactly that.
 
 Exit 0 means every rule held. Otherwise each line is `<file>: <what>` —
 quote them verbatim. The script is the contract and its docstring lists every
@@ -40,43 +47,73 @@ that a control holds.
 attended, ask which to fix now; unattended, fix only the mechanical ones — a
 missing section, a missing `manual_tests.md` — and escalate anything that
 needs a decision: a `dark-ship` line, a dependency on a chunk that does not
-exist, a feature with a row but no folder, and **a status that disagrees
-between `roadmap.md` and `feature.md`**. The check reports that two files
-disagree; it cannot tell you which is right, and guessing can quietly reverse
-a human's `done`.
+exist, a feature with an issue but no folder, a chunk with no issue, and **a
+status that disagrees between a feature's issue and its `feature.md`**. The
+check reports that the two disagree; it cannot tell you which is right, and
+guessing can quietly reverse a human's `done`.
 
 ## `init`
 
 Attended only: the direction paragraph and the feature list are the user's
-judgment. Stop if there is no one to ask. Two starting points, one result:
+judgment. Stop if there is no one to ask, and stop if `gh api` cannot reach
+the repository's issues: there is nowhere else to put the plan. Three
+starting points, one result:
 
 - **Fresh project** — nothing exists yet. Interview for the project name, the
   direction paragraph, and the features (one line each, with their status:
   `idea`, `outlined`, or — for the one about to start — `outlined` now and
   the `roadmap` skill's `detail` mode next; and the features each cannot
-  start before, for its `After` cell).
+  start before, for its "blocked by" links).
 - **Migration** — a plan exists in another shape (one plan file, one test
   checklist, one deferred log). Read it all first. Then: closed phases become
-  one row each under `## Done`; the phase in flight becomes a feature folder
+  one closed feature issue each, with a `**Shipped:**` line; the phase in
+  flight becomes a feature folder
   (the `roadmap` skill's `detail` mode writes the file — run it, or write it
   to its template with the landed chunks ticked; either way, every stage not
   yet landed is re-cut to `detail` step 4's size rule, never inherited as
   is, because the old plan's boundaries were not sized for review); every
   superseded file moves
-  into `docs/archive/` **verbatim** with `git mv`, never edited; the deferred
-  log restarts from its open actionable entries only; the recurring-blocker
-  list from any build or review prompt seeds `docs/weak-spots.md` one line
-  each, anecdotes dropped.
+  into `docs/archive/` **verbatim** with `git mv`, never edited; the open
+  actionable entries of the deferred log become deferred issues; the
+  recurring-blocker list from any build or review prompt seeds
+  `docs/weak-spots.md` one line each, anecdotes dropped.
+- **Upgrade from 0.7 or earlier** — the layout is this one, except that the
+  plan is in files: `roadmap.md` has `## Features`, `## Done` and
+  `## Backlog`, and `docs/deferred.md` holds the entries. Move it, changing
+  nothing in the plan itself:
+  - every `## Features` and `## Done` row becomes a feature issue with the
+    row's status (a Done row is created, then closed with
+    `plan_issues.py status <slug> done`, its `Shipped` cell on a
+    `**Shipped:**` line of the body). An outlined feature's outline, or an
+    idea's paragraph, becomes the issue's body;
+  - every `After` entry becomes a "blocked by" link;
+  - for each feature at `planned`, `building` or `built`, every chunk heading
+    whose boxes are not all ticked becomes a chunk issue. Landed chunks get
+    none: their pull requests are the record. A chunk an outline names
+    becomes a `candidate` chunk issue;
+  - every open `docs/deferred.md` entry becomes a deferred issue, under the
+    chunk or feature the file says takes it. Resolved entries are dropped;
+  - every `## Backlog` line becomes a backlog issue;
+  - then `roadmap.md` is cut down to its direction and the template's
+    "Where the plan lives" section, and `docs/deferred.md` and
+    `docs/roadmap_changelog.md` are removed with `git rm` (git keeps them).
+  Skip steps 1 to 3 below, which are for a project that has no layout yet,
+  and go to step 4. Show the user the list of issues you are about to create
+  before creating any: an issue cannot be un-notified.
 
 Then, in order:
 
 1. Write `roadmap.md` from `${CLAUDE_PLUGIN_ROOT}/templates/roadmap.md` and
    `docs/weak-spots.md` from `${CLAUDE_PLUGIN_ROOT}/templates/weak-spots.md`;
-   create `docs/features/`, `docs/retros/`, `docs/deferred.md` (header:
-   *Actionable only* plus the entry format) and `docs/roadmap_changelog.md`.
+   create `docs/features/` and `docs/retros/`.
    Put a `.keep` in each directory you leave empty: git carries files, not
    directories, so without one the directory never reaches the next clone and
-   `check` fails for whoever clones next.
+   `check` fails for whoever clones next. Then create the plan's issues, as
+   the `roadmap` skill's `init` step 3 describes: the labels, a feature
+   issue per feature in reading order, their "blocked by" links, the backlog.
+   Tell the user the one thing no session can do for them: a board is a
+   GitHub Project they create themselves, with its "auto-add from
+   repository" and "item closed" workflows switched on.
 2. Add the `AGENTS.md` sections from
    `${CLAUDE_PLUGIN_ROOT}/templates/agents-sections.md` and, in `CLAUDE.md`,
    `## Commands` (lint, format, test, one fenced block — this project's own,
@@ -116,5 +153,6 @@ The feature file and chunk file templates live at
 `handoff` skills point here rather than repeating them.
 
 Status values, in order: `idea` → `outlined` → `planned` (folder exists) →
-`building` → `built` (all chunks merged, checkpoint pending) → `done`. Rows
-at `planned` or later link their folder; earlier rows do not.
+`building` → `built` (all chunks merged, checkpoint pending) → `done` (the
+feature issue is closed). A feature at `planned` or later has a folder; an
+earlier one does not.

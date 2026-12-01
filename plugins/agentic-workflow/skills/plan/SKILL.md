@@ -57,6 +57,8 @@ unstated is what the reviewers find, one round at a time.
   drop the abandoned task from its feature file first, since a box nobody
   will ever tick is a false claim of pending work, and stop. `--auto`:
   escalate it the same way.
+  The gate reads the boxes on `main`, never the chunk's issue: a merge is a
+  fact there, and a closed issue is only someone's claim.
 - **Already merged?** If this chunk's own heading on `origin/main` carries at
   least one box and they are all ticked, there is nothing to plan; stop and
   say so. A heading with no boxes is not "merged" — it is a chunk the
@@ -84,12 +86,15 @@ unstated is what the reviewers find, one round at a time.
    re-ask), release and sequencing notes, this chunk's task list and spec
    block (`Invariants`, `Decisions`, `Depends-on / must-not-break`,
    `Verify`, an optional `Build model`), and which named checkpoint the
-   chunk feeds; `docs/weak-spots.md`; `docs/deferred.md` for Actionable
-   entries naming this feature or chunk; the code the chunk touches.
-2. **Deferred work.** Offer each relevant Actionable entry (`--auto`: fold in
+   chunk feeds; `docs/weak-spots.md`; the plan
+   (`python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py show`;
+   conventions in `${CLAUDE_PLUGIN_ROOT}/reference/issues.md`) for this
+   chunk's issue and the open deferred issues that sit under it or under its
+   feature, and the body of each of those; the code the chunk touches.
+2. **Deferred work.** Offer each relevant deferred issue (`--auto`: fold in
    only what is clearly in scope and low-risk; record what you took and
-   skipped). An entry you take is listed in the chunk file and closed in place
-   by the PR that lands it.
+   skipped). An entry you take is listed in the chunk file by issue number
+   and closed by the PR that lands it. You write no issue yourself.
 3. **Invariants.** Start from the spec's `Invariants` line and expand it from
    what the code shows. With no spec line, derive them: what must be refused
    (an unauthorised caller, a cross-boundary read, a reused token, a double

@@ -8,21 +8,9 @@ the `workflow` skill's `check` mode enforces: two features (one closed, one in
 flight), one chunk with a build contract, one dependency edge between
 features, and one dark-ship gate that is real code rather than a UI hint.
 
-## Features
+## Where the plan lives
 
-| Feature | Status | One line | After |
-|---------|--------|----------|-------|
-| [demo-widget](docs/features/demo-widget/feature.md) | building | List widgets behind the demo gate | demo-foundation |
-| demo-export | outlined | Export a widget list as CSV | demo-widget |
-| demo-search | idea | Search widgets by name | demo-foundation |
-
-## Done
-
-| Feature | Shipped | One line |
-|---------|---------|----------|
-| [demo-foundation](docs/features/demo-foundation/feature.md) | v0.1.0 | The widget store and its server-side gate |
-
-## Backlog
-
-- Pagination for very long widget lists.
-- A second gate for per-owner visibility.
+The work items are GitHub issues: features, their chunks, deferred entries
+and the backlog. A real project reads them with `plan_issues.py show`; this
+fixture has no repository behind it, so the same snapshot is committed as
+[`issues.json`](issues.json) and passed with `--issues`.

@@ -40,6 +40,7 @@ explicitly: the recommended one by default, or the override.
 
 ## Layout
 
-`roadmap.md` is the plan of record. A feature's goal, decisions, chunks and
+`roadmap.md` holds the direction, and the work items are GitHub issues (for
+this fixture, the snapshot in `issues.json`). A feature's goal, decisions, chunks and
 checkpoint live in `docs/features/<slug>/feature.md`. The workflow itself is
 described by the `agentic-workflow` plugin's README, not here.

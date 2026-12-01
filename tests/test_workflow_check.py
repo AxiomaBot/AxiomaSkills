@@ -9,7 +9,9 @@ against that repo's own copy of the script. The copy under test is now the one
 the skill actually runs -- which is the point of moving them.
 """
 
+import copy
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -71,20 +73,33 @@ ROADMAP = """\
 
 ## Direction
 Somewhere.
-
-## Features
-| Feature | Status | One line |
-|---------|--------|----------|
-| [alpha](docs/features/alpha/feature.md) | building | First |
-| beta | outlined | Second |
-
-## Done
-| Feature | Shipped | One line |
-|---|---|---|
-
-## Backlog
-- nothing
 """
+
+PLAN = {
+    "features": [
+        {
+            "number": 1,
+            "slug": "alpha",
+            "title": "Feature: alpha",
+            "status": "building",
+            "after": [],
+            "chunks": [
+                {"number": 3, "id": "1", "state": "closed", "candidate": False},
+                {"number": 4, "id": "2", "state": "open", "candidate": False},
+            ],
+        },
+        {
+            "number": 2,
+            "slug": "beta",
+            "title": "Feature: beta",
+            "status": "outlined",
+            "after": ["alpha"],
+            "chunks": [],
+        },
+    ]
+}
+"""The feature issues of the passing project, as ``plan_issues.py show`` prints
+them: the tests keep the snapshot in ``issues.json`` at the project root."""
 
 FEATURE = """\
 ---
@@ -126,7 +141,7 @@ def project(tmp_path: Path) -> Path:
     _write(tmp_path, "CLAUDE.md", MODELS)
     _write(tmp_path, "AGENTS.md", AGENTS)
     _write(tmp_path, "roadmap.md", ROADMAP)
-    _write(tmp_path, "docs/deferred.md", "# Deferred\n")
+    _issues(tmp_path, copy.deepcopy(PLAN))
     _write(tmp_path, "docs/weak-spots.md", WEAK_SPOTS)
     _write(tmp_path, "docs/retros/.keep", "")
     _write(tmp_path, "docs/features/alpha/feature.md", FEATURE)
@@ -134,8 +149,24 @@ def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def _issues(root: Path, plan: dict) -> None:
+    _write(root, "issues.json", json.dumps(plan))
+
+
+def _plan(root: Path) -> dict:
+    return json.loads((root / "issues.json").read_text(encoding="utf-8"))
+
+
+def _edit(root: Path, feature_slug: str, /, **changes) -> None:
+    """Change fields of one feature issue in the project's snapshot."""
+    plan = _plan(root)
+    feature = next(f for f in plan["features"] if f["slug"] == feature_slug)
+    feature.update(changes)
+    _issues(root, plan)
+
+
 def _findings(root: Path) -> list[str]:
-    return wc.run(root).findings
+    return wc.run(root, plan=_plan(root)).findings
 
 
 # --- the passing fixture and the bundled fixture project ------------------------
@@ -159,10 +190,11 @@ def test_the_bundled_fixture_passes():
 
 
 def test_cli_exit_status(project: Path, capsys):
-    assert wc.main(["--root", str(project)]) == 0
+    args = ["--root", str(project), "--issues", str(project / "issues.json")]
+    assert wc.main(args) == 0
     assert "OK" in capsys.readouterr().out
     (project / "roadmap.md").unlink()
-    assert wc.main(["--root", str(project)]) == 1
+    assert wc.main(args) == 1
     assert "roadmap.md: missing" in capsys.readouterr().out
 
 
@@ -226,53 +258,178 @@ def test_a_recommendation_below_its_floor_is_rejected(project: Path):
 # --- roadmap.md ----------------------------------------------------------------
 
 
+def test_roadmap_needs_a_direction_section(project: Path):
+    _write(project, "roadmap.md", "# Roadmap\n\nSomewhere.\n")
+    assert "roadmap.md: missing section `## Direction`" in _findings(project)
+
+
+@pytest.mark.parametrize("title", ["Features", "Done", "Backlog"])
+def test_a_roadmap_that_still_indexes_the_work_is_reported(project: Path, title: str):
+    """Two indexes drift; the one in the file is the one that has to go."""
+    _write(project, "roadmap.md", ROADMAP + f"\n## {title}\n- something\n")
+    assert any(
+        f.startswith(f"roadmap.md: still has a `## {title}` section")
+        for f in _findings(project)
+    )
+
+
+# --- the feature issues --------------------------------------------------------
+
+
 def test_unknown_status_is_rejected(project: Path):
-    _write(project, "roadmap.md", ROADMAP.replace("| outlined |", "| soon |"))
-    assert "roadmap.md: `beta` has unknown status `soon`" in _findings(project)
+    _edit(project, "beta", status="soon")
+    assert "issue #2: `beta` has unknown status `soon`" in _findings(project)
+    _edit(project, "beta", status="")
+    assert "issue #2: `beta` has no `status:` label" in _findings(project)
+    _edit(project, "beta", status="idea+outlined")
+    assert "issue #2: `beta` has unknown status `idea+outlined`" in _findings(project)
 
 
-def test_planned_row_must_link_an_existing_folder(project: Path):
-    _write(
-        project,
-        "roadmap.md",
-        ROADMAP.replace("| beta | outlined |", "| beta | planned |"),
+def test_a_feature_issue_title_must_carry_a_slug(project: Path):
+    _edit(project, "beta", slug="", title="The second one")
+    assert "issue #2: title `The second one` is not `Feature: <slug>`" in _findings(
+        project
     )
-    assert "roadmap.md: `beta` is `planned` but links no folder" in _findings(project)
-    linked = ROADMAP.replace(
-        "| beta | outlined |", "| [beta](docs/features/beta/feature.md) | planned |"
-    )
-    _write(project, "roadmap.md", linked)
+
+
+def test_two_feature_issues_for_one_slug_are_reported(project: Path):
+    plan = _plan(project)
+    plan["features"].append(dict(plan["features"][0], number=7))
+    _issues(project, plan)
+    assert "issue #7: a second feature issue for `alpha`" in _findings(project)
+
+
+def test_a_planned_feature_needs_its_folder(project: Path):
+    _edit(project, "beta", status="planned")
+    assert "issue #2: `beta` is `planned` but has no folder" in _findings(project)
+
+
+def test_an_outlined_feature_must_not_have_a_folder(project: Path):
+    _edit(project, "alpha", status="outlined", chunks=[])
+    findings = _findings(project)
+    assert "issue #1: `alpha` is `outlined` but has a folder" in findings
+
+
+def test_a_done_feature_may_have_no_folder(project: Path):
+    """A phase that closed before the project had folders is done with none."""
+    _edit(project, "beta", status="done")
+    assert _findings(project) == []
+
+
+def test_folder_without_a_feature_issue_is_reported(project: Path):
+    _write(project, "docs/features/gamma/feature.md", FEATURE)
+    _write(project, "docs/features/gamma/manual_tests.md", "")
     assert (
-        "roadmap.md: `beta` links `docs/features/beta/feature.md`, which is missing"
+        "docs/features/gamma/feature.md: no feature issue is titled "
+        "`Feature: gamma`" in _findings(project)
+    )
+
+
+def test_status_must_agree_between_issue_and_file(project: Path):
+    _edit(project, "alpha", status="built")
+    assert (
+        "docs/features/alpha/feature.md: status `building` disagrees with its "
+        "issue's `built`" in _findings(project)
+    )
+
+
+def test_a_closed_feature_issue_reads_as_done(project: Path):
+    _edit(project, "alpha", status="done", chunks=[])
+    assert (
+        "docs/features/alpha/feature.md: status `building` disagrees with its "
+        "issue's `done`" in _findings(project)
+    )
+    done = FEATURE.replace("status: building", "status: done")
+    _write(project, "docs/features/alpha/feature.md", done)
+    assert _findings(project) == []
+
+
+def test_blocked_by_links_must_not_form_a_cycle(project: Path):
+    _edit(project, "alpha", after=["beta/1"])
+    assert (
+        "issues: blocked-by links between features form a cycle: "
+        "`alpha` → `beta` → `alpha`" in _findings(project)
+    )
+
+
+# --- the chunk issues ----------------------------------------------------------
+
+
+def test_an_unbuilt_chunk_needs_a_chunk_issue(project: Path):
+    """Chunk 1 is ticked, so only chunk 2 is still owed an issue."""
+    _edit(project, "alpha", chunks=[])
+    assert _findings(project) == ["issue #1: `alpha` chunk `2` has no chunk issue"]
+
+
+def test_a_candidate_chunk_issue_is_reported_once_the_feature_is_planned(
+    project: Path,
+):
+    chunks = copy.deepcopy(PLAN["features"][0]["chunks"])
+    chunks[1]["candidate"] = True
+    _edit(project, "alpha", chunks=chunks)
+    assert (
+        "issue #1: chunk issue #4 is still a `candidate` while `alpha` is `building`"
         in _findings(project)
     )
 
 
-def test_outlined_row_must_not_link_a_folder(project: Path):
-    linked = ROADMAP.replace(
-        "| beta | outlined |", "| [beta](docs/features/beta/feature.md) | outlined |"
+def test_an_open_chunk_issue_must_name_a_chunk_heading(project: Path):
+    chunks = copy.deepcopy(PLAN["features"][0]["chunks"])
+    chunks.append({"number": 8, "id": "9", "state": "open", "candidate": False})
+    _edit(project, "alpha", chunks=chunks)
+    assert (
+        "issue #1: chunk issue #8 names chunk `9`, which feature.md has no "
+        "heading for" in _findings(project)
     )
-    _write(project, "roadmap.md", linked)
-    assert "roadmap.md: `beta` is `outlined` but links a folder" in _findings(project)
 
 
-def test_folder_without_a_row_is_reported(project: Path):
+def test_an_outlined_feature_may_keep_candidate_chunks(project: Path):
+    _edit(
+        project,
+        "beta",
+        chunks=[{"number": 8, "id": "1", "state": "open", "candidate": True}],
+    )
+    assert _findings(project) == []
+
+
+def test_a_done_feature_has_no_open_chunk_issue(project: Path):
+    done = FEATURE.replace("status: building", "status: done")
+    _write(project, "docs/features/alpha/feature.md", done)
+    _edit(project, "alpha", status="done")
+    assert _findings(project) == [
+        "issue #1: `alpha` is done but chunk issue #4 is open"
+    ]
+
+
+# --- reading the issues --------------------------------------------------------
+
+
+def test_offline_skips_the_issue_rules_and_says_so(project: Path, capsys):
     _write(project, "docs/features/gamma/feature.md", FEATURE)
     _write(project, "docs/features/gamma/manual_tests.md", "")
-    assert (
-        "roadmap.md: no row in `## Features` or `## Done` links "
-        "`docs/features/gamma/feature.md`" in _findings(project)
+    assert wc.main(["--root", str(project), "--offline"]) == 0
+    assert "offline: the GitHub issues were not checked" in capsys.readouterr().out
+
+
+def test_issues_that_cannot_be_read_are_a_finding(project: Path, capsys, monkeypatch):
+    """Never a silent pass: without --offline, no issues means no OK."""
+    issues = wc._load_plan_issues()
+
+    def unreachable(root, issues_file=None):
+        raise issues.PlanError("GET issues: no network")
+
+    monkeypatch.setattr(issues, "load", unreachable)
+    assert wc.main(["--root", str(project)]) == 1
+    assert "issues: could not be read: GET issues: no network" in (
+        capsys.readouterr().out
     )
 
 
-def test_status_must_agree_between_row_and_file(project: Path):
-    _write(
-        project, "docs/features/alpha/feature.md", FEATURE.replace("building", "built")
-    )
-    assert (
-        "docs/features/alpha/feature.md: status `built` disagrees with roadmap.md "
-        "`building`" in _findings(project)
-    )
+def test_a_bad_snapshot_file_is_a_finding(project: Path, capsys):
+    _write(project, "issues.json", "[]")
+    args = ["--root", str(project), "--issues", str(project / "issues.json")]
+    assert wc.main(args) == 1
+    assert "not a plan snapshot" in capsys.readouterr().out
 
 
 # --- feature.md ----------------------------------------------------------------
@@ -309,7 +466,7 @@ def test_manual_tests_required_once_building(project: Path):
     )
     planned = FEATURE.replace("status: building", "status: planned")
     _write(project, "docs/features/alpha/feature.md", planned)
-    _write(project, "roadmap.md", ROADMAP.replace("| building |", "| planned |"))
+    _edit(project, "alpha", status="planned")
     assert _findings(project) == []
 
 
@@ -414,71 +571,6 @@ def test_weak_spot_columns(project: Path):
 # --- regressions from the PR #133 review ---------------------------------------
 
 
-def test_a_row_is_matched_to_its_folder_by_link_path_not_link_text(project: Path):
-    """A row may name the feature anything; the link is what identifies it."""
-    renamed = ROADMAP.replace(
-        "| [alpha](docs/features/alpha/feature.md) |",
-        "| [Alpha, the first feature](docs/features/alpha/feature.md) |",
-    )
-    _write(project, "roadmap.md", renamed)
-    assert _findings(project) == []
-
-
-def test_features_table_with_a_fourth_column_still_parses(project: Path):
-    """Extra columns must not silently disable every folder-to-row check."""
-    wide = ROADMAP.replace(
-        "| Feature | Status | One line |\n|---------|--------|----------|",
-        "| Feature | Status | One line | Owner |\n|---|---|---|---|",
-    ).replace("| building | First |", "| building | First | me |")
-    _write(
-        project,
-        "roadmap.md",
-        wide.replace("| outlined | Second |", "| outlined | Second | me |"),
-    )
-    assert _findings(project) == []
-
-
-def _with_after(alpha: str, beta: str) -> str:
-    return (
-        ROADMAP.replace(
-            "| Feature | Status | One line |\n|---------|--------|----------|",
-            "| Feature | Status | One line | After |\n|---|---|---|---|",
-        )
-        .replace("| building | First |", f"| building | First | {alpha} |")
-        .replace("| outlined | Second |", f"| outlined | Second | {beta} |")
-    )
-
-
-def test_after_entries_naming_rows_pass(project: Path):
-    _write(project, "roadmap.md", _with_after("—", "alpha"))
-    assert _findings(project) == []
-
-
-def test_an_after_entry_must_name_a_row(project: Path):
-    _write(project, "roadmap.md", _with_after("", "alpha, gamma"))
-    assert _findings(project) == [
-        "roadmap.md: `beta` is after `gamma`, which has no row"
-    ]
-
-
-def test_after_entries_must_not_form_a_cycle(project: Path):
-    _write(project, "roadmap.md", _with_after("beta", "`alpha`"))
-    assert _findings(project) == [
-        "roadmap.md: `After` entries form a cycle: `alpha` → `beta` → `alpha`"
-    ]
-
-
-def test_a_status_cell_carrying_more_than_one_word_is_read_whole(project: Path):
-    """`building (paused)` is an unknown status, not an unparseable row."""
-    _write(
-        project, "roadmap.md", ROADMAP.replace("| outlined |", "| outlined (paused) |")
-    )
-    findings = _findings(project)
-    assert "roadmap.md: `beta` has unknown status `outlined (paused)`" in findings
-    # The other row still parsed, so alpha is not also reported as unlisted.
-    assert not any("no `## Features` row links" in f for f in findings)
-
-
 def test_models_order_line_without_a_parenthetical(project: Path):
     _write(project, "CLAUDE.md", MODELS.replace(" (extend when one ships)", ""))
     assert _findings(project) == []
@@ -530,31 +622,6 @@ def test_a_malformed_weak_spot_row_is_reported_not_counted(project: Path):
 # --- regressions from the PR #133 round-2 review --------------------------------
 
 
-def test_a_signed_off_feature_lives_under_done(project: Path):
-    """Sign-off moves the row to `## Done`; the folder stays and still counts."""
-    moved = ROADMAP.replace(
-        "| [alpha](docs/features/alpha/feature.md) | building | First |\n", ""
-    ).replace(
-        "| Feature | Shipped | One line |\n|---|---|---|",
-        "| Feature | Shipped | One line |\n|---|---|---|\n"
-        "| [alpha](docs/features/alpha/feature.md) | v1.0.0 | First |",
-    )
-    _write(project, "roadmap.md", moved)
-    _write(
-        project, "docs/features/alpha/feature.md", FEATURE.replace("building", "done")
-    )
-    assert _findings(project) == []
-
-
-def test_two_rows_linking_one_folder_are_reported(project: Path):
-    doubled = ROADMAP.replace(
-        "| beta | outlined | Second |",
-        "| [alpha again](docs/features/alpha/feature.md) | building | Dup |",
-    )
-    _write(project, "roadmap.md", doubled)
-    assert "roadmap.md: two rows link `alpha`" in _findings(project)
-
-
 def test_a_feature_folder_without_a_feature_file(project: Path):
     (project / "docs/features/gamma").mkdir(parents=True)
     assert "docs/features/gamma/feature.md: missing" in _findings(project)
@@ -604,17 +671,6 @@ def test_an_unclosed_fence_is_reported_not_silently_passed(project: Path):
     assert wc.fences_balanced("```\nclosed\n```\n")
 
 
-def test_a_features_row_wins_over_a_done_row_for_the_same_folder(project: Path):
-    """A feature listed in both is mid-reopen; the Features row is the live one."""
-    both = ROADMAP.replace(
-        "| Feature | Shipped | One line |\n|---|---|---|",
-        "| Feature | Shipped | One line |\n|---|---|---|\n"
-        "| [alpha](docs/features/alpha/feature.md) | v1.0.0 | First |",
-    )
-    _write(project, "roadmap.md", both)
-    assert _findings(project) == []
-
-
 def test_list_items_reads_the_inline_form():
     assert wc.list_items("[alpha/1, beta/2]") == ["alpha/1", "beta/2"]
     assert wc.list_items("['alpha/1']") == ["alpha/1"]
@@ -658,7 +714,7 @@ def test_missing_frontmatter_does_not_also_claim_a_status_disagreement(project: 
     _write(project, "docs/features/alpha/feature.md", FEATURE.split("---\n", 2)[2])
     findings = _findings(project)
     assert "docs/features/alpha/feature.md: no frontmatter block" in findings
-    assert not any("disagrees with roadmap.md" in f for f in findings)
+    assert not any("disagrees with its issue" in f for f in findings)
 
 
 def test_an_indented_comment_is_not_read_as_a_list_item(project: Path):
@@ -711,34 +767,6 @@ def test_the_fixture_has_a_chunk_file_the_check_actually_reads():
     assert all(wc.BUILD_MODEL.search(p.read_text(encoding="utf-8")) for p in chunks)
 
 
-def test_a_done_row_without_a_link_is_named_as_such(project: Path):
-    """The message must not claim `## Features` when `## Done` is the right home."""
-    moved = ROADMAP.replace(
-        "| [alpha](docs/features/alpha/feature.md) | building | First |\n", ""
-    ).replace(
-        "| Feature | Shipped | One line |\n|---|---|---|",
-        "| Feature | Shipped | One line |\n|---|---|---|\n| alpha | v1.0.0 | First |",
-    )
-    _write(project, "roadmap.md", moved)
-    _write(
-        project, "docs/features/alpha/feature.md", FEATURE.replace("building", "done")
-    )
-    assert (
-        "roadmap.md: no row in `## Features` or `## Done` links "
-        "`docs/features/alpha/feature.md`" in _findings(project)
-    )
-
-
-def test_a_done_row_linking_a_missing_folder_is_ignored_not_crashing(project: Path):
-    linked = ROADMAP.replace(
-        "| Feature | Shipped | One line |\n|---|---|---|",
-        "| Feature | Shipped | One line |\n|---|---|---|\n"
-        "| [gone](docs/features/gone/feature.md) | v1.0.0 | Old |",
-    )
-    _write(project, "roadmap.md", linked)
-    assert _findings(project) == []
-
-
 @pytest.mark.parametrize(
     "rel", ["roadmap.md", "AGENTS.md", "CLAUDE.md", "docs/weak-spots.md"]
 )
@@ -748,11 +776,6 @@ def test_check_fences_covers_every_parsed_file(project: Path, rel: str):
         path.read_text(encoding="utf-8") + "\n```markdown\nstray\n", encoding="utf-8"
     )
     assert f"{rel}: a code fence is opened and never closed" in _findings(project)
-
-
-def test_slug_of_reads_a_row_linking_the_folder_itself():
-    assert wc.slug_of("docs/features/alpha/feature.md") == "alpha"
-    assert wc.slug_of("docs/features/alpha/") == "alpha"
 
 
 # --- regressions from the PR #133 round-6 review --------------------------------
@@ -792,22 +815,6 @@ def test_code_reference_needs_alphanumerics_around_its_separator(ref: str, ok: b
     assert bool(wc.CODE_REFERENCE.match(ref)) is ok
 
 
-def test_a_done_only_row_still_checks_the_feature_status(project: Path):
-    """A folder linked only from ## Done must actually say `done`."""
-    moved = ROADMAP.replace(
-        "| [alpha](docs/features/alpha/feature.md) | building | First |\n", ""
-    ).replace(
-        "| Feature | Shipped | One line |\n|---|---|---|",
-        "| Feature | Shipped | One line |\n|---|---|---|\n"
-        "| [alpha](docs/features/alpha/feature.md) | v1.0.0 | First |",
-    )
-    _write(project, "roadmap.md", moved)
-    assert (
-        "docs/features/alpha/feature.md: status `building` disagrees with "
-        "roadmap.md `done`" in _findings(project)
-    )
-
-
 def test_a_malformed_frontmatter_line_does_not_hide_the_other_findings(project: Path):
     """One typo must not suppress the body and chunk-file checks for a feature.
 
@@ -840,31 +847,20 @@ def test_a_malformed_frontmatter_line_does_not_hide_the_other_findings(project: 
 # --- follow-up to PR #133: two bugs its final review found ----------------------
 
 
-@pytest.mark.parametrize(
-    "link,slug",
-    [
-        ("docs/features/alpha/feature.md", "alpha"),
-        ("docs/features/alpha/", "alpha"),
-        ("docs/features/alpha", "alpha"),
-        # A dotted folder name looks suffixed (`.2-alpha`) and used to resolve
-        # to its parent, leaving the real folder reported as unlisted.
-        ("docs/features/v1.2-alpha/", "v1.2-alpha"),
-        ("docs/features/v1.2-alpha/feature.md", "v1.2-alpha"),
-    ],
-)
-def test_slug_of_resolves_a_dotted_folder_name(link: str, slug: str):
-    assert wc.slug_of(link) == slug
-
-
 def test_a_feature_folder_whose_name_contains_a_dot_is_matched(project: Path):
-    """End to end: the dotted folder must not be reported as having no row."""
+    """End to end: a dotted folder is matched to its feature issue by slug."""
     _write(project, "docs/features/v1.2-alpha/feature.md", FEATURE)
     _write(project, "docs/features/v1.2-alpha/manual_tests.md", "")
-    linked = ROADMAP.replace(
-        "| beta | outlined | Second |",
-        "| [v1.2-alpha](docs/features/v1.2-alpha/feature.md) | building | Dotted |",
+    plan = _plan(project)
+    plan["features"].append(
+        dict(
+            plan["features"][0],
+            number=9,
+            slug="v1.2-alpha",
+            title="Feature: v1.2-alpha",
+        )
     )
-    _write(project, "roadmap.md", linked)
+    _issues(project, plan)
     assert _findings(project) == []
 
 
@@ -948,14 +944,7 @@ def test_a_dependency_whose_feature_file_is_unreadable_is_named_accurately(
     """Not "no folder" — the folder exists, and that finding points elsewhere."""
     _write(project, "docs/features/beta/feature.md", FEATURE)
     _write(project, "docs/features/beta/manual_tests.md", "")
-    _write(
-        project,
-        "roadmap.md",
-        ROADMAP.replace(
-            "| beta | outlined | Second |",
-            "| [beta](docs/features/beta/feature.md) | building | Second |",
-        ),
-    )
+    _edit(project, "beta", status="building", chunks=PLAN["features"][0]["chunks"])
     _write(
         project,
         "docs/features/alpha/feature.md",
@@ -969,7 +958,3 @@ def test_a_dependency_whose_feature_file_is_unreadable_is_named_accurately(
         "could not be read" in findings
     )
     assert not any("names a feature with no folder" in f for f in findings)
-
-
-def test_slug_of_ignores_extension_case():
-    assert wc.slug_of("docs/features/alpha/feature.MD") == "alpha"

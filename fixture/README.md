@@ -13,8 +13,16 @@ the *workflow* skills, not a build.
 **1. The layout check, from the plugin repo root:**
 
 ```bash
-python plugins/agentic-workflow/skills/workflow/scripts/workflow_check.py --root fixture
+python plugins/agentic-workflow/skills/workflow/scripts/workflow_check.py \
+  --root fixture --issues fixture/issues.json
 ```
+
+A real project's plan is in GitHub issues. The fixture has no repository
+behind it, so `issues.json` is the snapshot `plan_issues.py show` would
+print for it (four features, one chunk, one deferred entry, two backlog
+items), and `--issues` makes the check and `progress.py` read that instead of
+calling GitHub. A skill smoke-tested here that tries to write an issue has
+nowhere to write it: that step is tested against a real repository.
 
 Exit 0 and `workflow check: OK` is the expected result on a clean checkout.
 The script is standard library only, so any Python 3.10+ will run it; a
@@ -48,5 +56,5 @@ git checkout -- fixture && git clean -fd fixture
 
 If a skill change means the fixture *should* now look different — a new
 required section, a new file the layout expects — that edit belongs in the
-same PR as the skill change, and `workflow_check.py --root fixture` has to go
-back to exit 0 before it merges.
+same PR as the skill change, and the check above has to go back to exit 0
+before it merges.
