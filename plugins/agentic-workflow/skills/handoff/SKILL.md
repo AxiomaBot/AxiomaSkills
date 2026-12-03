@@ -68,7 +68,12 @@ chunk has nothing to hand off.
    feature the human already signed off. `done` → `built` in the file, and
    reopen the closed feature issue now, before the merge:
    `python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py status <feature> planned`.
-   It then reads its status from its chunk issues like any open feature.
+   It then reads its status from its chunk issues like any open feature, so
+   this chunk needs its own chunk issue under the feature first, the one
+   the PR closes. `roadmap refine` creates it when it adds the chunk. If
+   there is none, do not reopen: stop and report it, because a reopened
+   feature with no open chunk issue reads `planned` while its file says
+   `built`, and `workflow check` cannot tell which is right.
    This is the only write this skill makes to an issue, and it is early on
    purpose: a signed-off feature carrying untested work should stop reading
    `done` as soon as that is known. If the PR is abandoned, closing the

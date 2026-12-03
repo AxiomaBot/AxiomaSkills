@@ -297,6 +297,24 @@ def test_a_status_disagreement_is_shown_not_resolved(tmp_path: Path):
     assert '<span class="pill flight">building</span>' in page_html
 
 
+def test_a_chunk_branch_one_merge_ahead_is_not_a_disagreement(tmp_path: Path):
+    # The checkout ticks chunk 1 and says `built`; the issue reads `planned`
+    # until the merge closes the chunk's issue. `workflow check` accepts that.
+    row = json.loads(_row("a", "planned"))
+    row["chunks"] = [{"number": 9, "id": "1", "state": "open", "candidate": False}]
+    root = _project(tmp_path, json.dumps(row) + "\n")
+    _feature(root, "a", "built", tick="x", manual="")
+    assert "feature.md says" not in pg.render(_build(root))
+    # Nothing ticked: the file has no reason to be ahead.
+    (root / "docs/features/a/feature.md").write_text(
+        FEATURE.format(
+            status="built", depends="[]", slug="a", tick=" ", signed="<human, date>"
+        ),
+        encoding="utf-8",
+    )
+    assert "feature.md says <code>built</code>" in pg.render(_build(root))
+
+
 # --- options ----------------------------------------------------------------
 
 

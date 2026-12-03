@@ -359,6 +359,29 @@ def test_the_file_may_be_ahead_by_the_chunks_its_checkout_ticks(project: Path):
     )
 
 
+def test_a_reopened_feature_agrees_once_its_new_chunk_has_an_issue(project: Path):
+    # A signed-off feature takes one more chunk: `handoff` reopens the issue
+    # and the branch's file says `built`, every box ticked.
+    built = FEATURE.replace("- [ ] task", "- [x] task").replace(
+        "status: building", "status: built"
+    )
+    _write(project, "docs/features/alpha/feature.md", built)
+    closed = {"number": 3, "id": "1", "state": "closed", "candidate": False}
+    _edit(
+        project,
+        "alpha",
+        chunks=[closed, {"number": 4, "id": "2", "state": "open", "candidate": False}],
+    )
+    assert _findings(project) == []
+    # Reopened with no issue for the chunk that is landing: nothing explains
+    # the file being ahead, so it is reported.
+    _edit(project, "alpha", status="planned", chunks=[])
+    assert (
+        "docs/features/alpha/feature.md: status `built` disagrees with its "
+        "issue's `planned`" in _findings(project)
+    )
+
+
 def test_building_and_built_are_never_labels(project: Path):
     _edit(project, "alpha", label="building")
     assert (

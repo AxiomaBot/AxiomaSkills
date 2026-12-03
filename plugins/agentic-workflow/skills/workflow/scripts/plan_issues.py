@@ -125,7 +125,10 @@ def gh_api(root: Path) -> Api:
         if done.returncode:
             detail = (done.stderr or done.stdout).strip().splitlines()
             raise PlanError(f"{method} {path}: {detail[-1] if detail else 'failed'}")
-        return json.loads(done.stdout) if done.stdout.strip() else None
+        try:
+            return json.loads(done.stdout) if done.stdout.strip() else None
+        except ValueError as error:
+            raise PlanError(f"{method} {path}: the answer was not JSON") from error
 
     return api
 
@@ -216,7 +219,21 @@ def first_line(body: str | None) -> str:
 
 
 def snapshot(api: Api) -> dict:
-    """The plan as the JSON-ready dict this module's docstring describes."""
+    """The plan as the JSON-ready dict this module's docstring describes.
+
+    An answer that is not shaped like GitHub's (an error page from a proxy,
+    a missing field) is a :class:`PlanError` like any failed call, so a
+    reader reports one line and never a traceback or half a plan.
+    """
+    try:
+        return _snapshot(api)
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+        raise PlanError(
+            f"GitHub's answer was not in the expected shape ({error!r})"
+        ) from error
+
+
+def _snapshot(api: Api) -> dict:
     repo = api("GET", "") or {}
     issues = [
         issue

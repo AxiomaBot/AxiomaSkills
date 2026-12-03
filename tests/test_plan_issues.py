@@ -183,6 +183,20 @@ def test_a_failed_link_names_the_issue_that_was_created(repo: FakeRepo):
     assert [w[:2] for w in repo.writes if w[1] == "issues"] == [("POST", "issues")]
 
 
+def test_an_answer_that_is_not_githubs_shape_is_one_line_not_a_traceback(
+    repo: FakeRepo, capsys
+):
+    del repo.issues[2]["state"]
+    with pytest.raises(pi.PlanError, match="not in the expected shape"):
+        pi.snapshot(repo)
+    assert pi.main(["show"], api=repo) == 2
+    assert "plan_issues: GitHub's answer" in capsys.readouterr().err
+    repo.issues[2]["state"] = "open"
+    repo.issues[6]["parent_issue_url"] = "https://example.test/not-a-number"
+    with pytest.raises(pi.PlanError, match="not in the expected shape"):
+        pi.snapshot(repo)
+
+
 def test_a_dropped_feature_and_a_pull_request_are_left_out(repo: FakeRepo):
     assert [f["number"] for f in pi.snapshot(repo)["features"]] == [1, 2, 3]
 

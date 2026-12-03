@@ -13,7 +13,8 @@ What it reads:
   each feature's status, the first line of its body, what it shipped as, its
   "blocked by" links and its chunk issues.
 * ``docs/features/<slug>/feature.md`` for every feature with a folder: the
-  frontmatter ``status`` (shown when it disagrees with the issue) and
+  frontmatter ``status`` (shown when it disagrees with the issue, allowing
+  for the chunks this checkout ticks ahead of their merge) and
   ``depends-on``, the task boxes under each chunk heading, and the sign-off
   line under ``## Test checkpoint``.
 * ``docs/features/<slug>/manual_tests.md``: the top-level ``- [ ]`` and
@@ -124,8 +125,13 @@ class Feature:
     name: str
     status: str
     line: str
-    closed_chunks: set = field(default_factory=set)
+    closed_chunks: set[str] = field(default_factory=set)
     """Ids of this feature's chunk issues that are closed."""
+    issue: dict = field(default_factory=dict)
+    """The feature's entry in the plan snapshot."""
+    landing_status: str | None = None
+    """The status the issue will read once the chunks this checkout ticks
+    have merged; ``feature.md`` may hold it without disagreeing."""
     shipped: str | None = None
     after: list[str] = field(default_factory=list)
     folder_status: str | None = None
@@ -166,6 +172,7 @@ def _feature(issue: dict) -> Feature:
             for chunk in issue.get("chunks", [])
             if chunk.get("state") == "closed"
         },
+        issue=issue,
     )
 
 
@@ -243,6 +250,7 @@ def _read_folder(root: Path, feature: Feature) -> None:
             except wc.MalformedFrontmatter:
                 meta = {}
             feature.folder_status = meta.get("status") or None
+            feature.landing_status = wc.status_after_ticked(feature.issue, text)
             feature.depends = dependencies(meta.get("depends-on", ""))
             test_section = wc.sections(text, 2).get("test checkpoint", "")
             feature.signed_off = sign_off(test_section)
@@ -433,7 +441,10 @@ def _card(feature: Feature, position: int, focus: bool, target: bool) -> str:
         classes.append("target")
     done = feature.kind == "done"
     mismatch = ""
-    if feature.folder_status and feature.folder_status != feature.kind:
+    # The same allowance `workflow check` makes: on a chunk's own branch the
+    # file is one merge ahead of the issue.
+    agreed = (feature.kind, feature.landing_status)
+    if feature.folder_status and feature.folder_status not in agreed:
         mismatch = (
             '<span class="chip warn">feature.md says '
             f"<code>{html.escape(feature.folder_status)}</code></span>"
