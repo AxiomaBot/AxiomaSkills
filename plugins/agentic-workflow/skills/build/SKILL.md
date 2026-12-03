@@ -72,7 +72,8 @@ the chunk has no runtime surface.
    `workflow` skill's `init` nor its `check` requires a commit-convention
    section, so never treat one as guaranteed to be there.
 2. Run the `handoff` skill for `<feature> <chunk>` — it folds the Manual test
-   steps into the feature checklist, ticks the boxes and sets the status.
+   steps into the feature checklist, ticks the boxes and sets the status in
+   the feature file.
    Commit its edits.
 3. Push and open the chunk as its own small, non-draft PR into `main` — small
    enough for one complete review. Body: what it does, the chunk it lands,

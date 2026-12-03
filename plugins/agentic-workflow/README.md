@@ -74,7 +74,7 @@ build <feature> <chunk>          implements unattended: code + tests
       ▼
 handoff <feature> <chunk>        manual test steps → the feature's
                                  manual_tests.md; boxes ticked; status set
-                                 in the file and on the feature issue
+                                 in the file (the issue follows the merge)
       │
       ▼
 open the PR → pr-review          two fresh reviewer subagents on the diff:
@@ -368,8 +368,9 @@ reviewer needs from a checkout; the issues keep what changes as work moves.
 | Deferred entries and the backlog | Chunk build contracts, `manual_tests.md`, retros, `docs/weak-spots.md` |
 
 - A **feature** is an issue labelled `feature`, titled `Feature: <slug>`, in
-  a milestone of its own, with a `status:` label. Closing it is your
-  sign-off.
+  a milestone of its own, with a `status:` label (`idea`, `outlined` or
+  `planned`). It reads `building` and `built` from its closed chunk issues,
+  so those move when a pull request merges. Closing it is your sign-off.
 - A **chunk** is a sub-issue of its feature, titled with its chunk id. Its
   pull request says `Closes #<n>`, so merging closes it.
 - A **deferred entry** is an issue labelled `deferred`, under the chunk or
@@ -408,10 +409,12 @@ plan once, attended, between chunks:
 ```
 
 and say it is an upgrade. It shows the issues it will create, creates them
-(features with their statuses and order, the unbuilt chunks, the open
-deferred entries, the backlog), cuts `roadmap.md` down to its direction and
-removes `docs/deferred.md` and `docs/roadmap_changelog.md`. Landed chunks get
-no issue; their pull requests are the record. Then two edits by hand in your
+(features with their statuses and order, the chunks of every feature in
+flight, the open deferred entries, the backlog), cuts `roadmap.md` down to its direction and
+removes `docs/deferred.md` and `docs/roadmap_changelog.md`. A chunk of a
+feature in flight that has already landed gets an issue that is closed at
+once, so the feature reads `building` or `built` as its file does; a done
+feature's chunks get none. Then two edits by hand in your
 own `AGENTS.md`, which the plugin never rewrites: any rule that names
 `docs/deferred.md` or a `roadmap.md` row now means a deferred issue or the
 feature issue.
@@ -482,7 +485,7 @@ switches your session down.
 | `roadmap init\|detail\|refine` | planning | Plan-stage skill — create the roadmap, detail one feature into chunks with specs, or fold a change in as a diff. **Attended only.** | `roadmap.md`, `docs/features/<slug>/feature.md`, the feature, chunk and backlog issues, and — `refine` only — a dated comment on each feature issue it changes |
 | `plan <feature> <chunk> [--auto]` | planning | Plan one chunk — resolve every question, derive its invariants, write the build contract. Refuses until every `depends-on` chunk is on `main`, marks a chunk that has outgrown the size rule `[?]` for `roadmap refine`, verifies every claim it makes about existing code, and picks the build model | `docs/features/<slug>/chunks/<n>-<slug>.md` |
 | `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, a deferred issue for each out-of-scope find |
-| `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file and on its issue. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md`, the feature issue's status |
+| `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md` |
 | `pr-review [PR#] [--model <m>]` | coding (spawns the review tiers) | Run both PR reviews (code quality + security) as fresh, diff-only subagents on the PR head, post their reports, and report the verdicts. Run after opening a PR and after **every** push | PR comments only |
 | `fix-review` | fix-review | Address both PR reviews — self-fetches the quality report and the security verdict for the current head — fix every blocking issue with a sibling sweep, and file or escalate every security-relevant finding even on an otherwise-clean head. Disagrees only with file-and-line evidence | code, tests, `docs/deferred.md` |
 | `auto-chunk <feature> <chunk>` | coding (spawns the rest) | Run one chunk end to end unattended — plan → build → handoff → PR → review loop → squash-merge. You only initialize and manual-test | everything above |
@@ -528,7 +531,7 @@ exists to prevent.
 | File | What it is | Who writes it | When you read it |
 |------|-----------|---------------|------------------|
 | `roadmap.md` | The direction, and a note on where the plan lives | You + `roadmap` | When the direction changes |
-| GitHub issues | The feature index: each feature's status, outline and what it waits on; its chunks; deferred entries (**actionable only**); the backlog | `roadmap`; `handoff` (a feature's status); `build`, `fix-review` (deferred entries); you (closing a feature at sign-off) | When deciding what's next — on the board, or with `progress` |
+| GitHub issues | The feature index: each feature's status, outline and what it waits on; its chunks; deferred entries (**actionable only**); the backlog | `roadmap`; `build`, `fix-review` (deferred entries); you (closing a feature at sign-off) | When deciding what's next — on the board, or with `progress` |
 | `docs/features/<slug>/feature.md` | One feature: goal, milestone, settled decisions, chunks with spec blocks, `depends-on`, `dark-ship`, checkpoint | `roadmap detail`; `handoff` (boxes + status); you (`done`, sign-off) | When starting or reviewing a feature |
 | `docs/features/<slug>/chunks/<n>-<slug>.md` | One chunk's build contract: invariants, decisions or assumptions, tasks, manual test steps, `Build model:` | `plan` | Skim the assumptions after an `--auto` plan |
 | `docs/features/<slug>/manual_tests.md` | That feature's checkpoint checklist | `handoff` | At the checkpoint — your main job |
@@ -540,9 +543,12 @@ exists to prevent.
 Feature statuses, in order: `idea` → `outlined` (both live in the feature
 issue only) → `planned` (folder exists) → `building` → `built` (all chunks
 merged, checkpoint pending) → `done` (checkpoint signed off, issue closed).
-The status is a `status:` label on the feature issue and, once the folder
-exists, a line in `feature.md`; `workflow check` reports it when they
-disagree. `roadmap detail` is what
+On the feature issue, `idea`, `outlined` and `planned` are a `status:` label,
+and `building` and `built` are read from its chunk issues: one closed, then
+all closed. Nobody sets those two, so the issue never runs ahead of `main`.
+Once the folder exists the status is also a line in `feature.md`, moved by
+`handoff` in the chunk's own pull request; `workflow check` reports it when
+the two disagree. `roadmap detail` is what
 moves a feature from `outlined` to `planned` and creates its folder.
 
 ### Writing good chunks: the spec block

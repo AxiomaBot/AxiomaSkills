@@ -110,7 +110,7 @@ def repo() -> FakeRepo:
             _issue(
                 2,
                 "Feature: shop",
-                ["feature", "status:building"],
+                ["feature", "status:planned"],
                 body="\nSell things.\n\nMore.",
                 milestone={"number": 1, "title": "M1"},
                 html_url="https://example.test/2",
@@ -176,6 +176,38 @@ def test_an_open_feature_reads_its_one_status_label(labels, status):
     assert pi.feature_status(_issue(1, "Feature: x", labels)) == status
 
 
+@pytest.mark.parametrize(
+    "label, states, status",
+    [
+        ("planned", [], "planned"),
+        ("planned", ["open", "open"], "planned"),
+        ("planned", ["closed", "open"], "building"),
+        ("planned", ["closed", "closed"], "built"),
+        # Only `planned` moves: an outline's candidate chunks say nothing.
+        ("outlined", ["closed", "closed"], "outlined"),
+        ("", ["closed"], ""),
+    ],
+)
+def test_building_and_built_are_read_from_the_chunk_issues(label, states, status):
+    chunks = [{"state": state} for state in states]
+    assert pi.derived_status(label, chunks) == status
+
+
+def test_the_snapshot_carries_the_label_beside_the_status_it_reads_as(repo):
+    base, shop, _ = pi.snapshot(repo)["features"]
+    assert (base["label"], base["status"]) == (None, "done")
+    assert (shop["label"], shop["status"]) == ("planned", "building")
+    repo.issues[5]["state"] = "closed"
+    assert pi.snapshot(repo)["features"][1]["status"] == "built"
+
+
+def test_a_dropped_chunk_is_left_out_and_does_not_count_as_landed(repo: FakeRepo):
+    repo.issues[4].update(state_reason="not_planned")
+    shop = pi.snapshot(repo)["features"][1]
+    assert [chunk["id"] for chunk in shop["chunks"]] == ["1.2"]
+    assert shop["status"] == "planned"
+
+
 def test_creating_a_chunk_labels_it_links_it_and_inherits_the_milestone(repo):
     number = pi.create(
         repo, "chunk", "1.3 Pay", "body", parent=2, candidate=True, blocked_by=(4,)
@@ -219,16 +251,26 @@ def test_a_malformed_create_is_refused_before_any_write(repo, kwargs, message):
 
 
 def test_setting_a_status_swaps_the_label_and_keeps_the_others(repo: FakeRepo):
-    repo.labels.append({"name": "status:built"})
+    repo.labels.append({"name": "status:outlined"})
     repo.issues[2]["labels"].append({"name": "needs-human"})
-    assert pi.set_status(repo, "shop", "built") == 2
+    assert pi.set_status(repo, "shop", "outlined") == 2
     assert repo.writes == [
         (
             "PATCH",
             "issues/2",
-            {"labels": ["feature", "needs-human", "status:built"], "state": "open"},
+            {"labels": ["feature", "needs-human", "status:outlined"], "state": "open"},
         )
     ]
+
+
+@pytest.mark.parametrize("status", ["building", "built"])
+def test_building_and_built_cannot_be_set(repo: FakeRepo, status):
+    with pytest.raises(pi.PlanError, match="read from the chunk issues"):
+        pi.set_status(repo, "shop", status)
+    with pytest.raises(pi.PlanError, match="cannot have status"):
+        pi.create(repo, "feature", "Feature: x", "body", status=status)
+    assert repo.writes == []
+    assert f"status:{status}" not in pi.LABELS
 
 
 def test_done_closes_the_feature_and_a_later_status_reopens_it(repo: FakeRepo):
@@ -238,19 +280,19 @@ def test_done_closes_the_feature_and_a_later_status_reopens_it(repo: FakeRepo):
         "issues/2",
         {"labels": ["feature"], "state": "closed", "state_reason": "completed"},
     )
-    repo.labels.append({"name": "status:built"})
-    pi.set_status(repo, "base", "built")
+    repo.labels.append({"name": "status:planned"})
+    pi.set_status(repo, "base", "planned")
     assert repo.writes[-1][2] == {
-        "labels": ["feature", "status:built"],
+        "labels": ["feature", "status:planned"],
         "state": "open",
     }
 
 
 def test_a_status_for_a_feature_with_no_issue_is_refused(repo: FakeRepo):
     with pytest.raises(pi.PlanError, match="0 feature issues"):
-        pi.set_status(repo, "nope", "built")
+        pi.set_status(repo, "nope", "planned")
     with pytest.raises(pi.PlanError, match="0 feature issues"):
-        pi.set_status(repo, "dropped", "built")
+        pi.set_status(repo, "dropped", "planned")
 
 
 def test_confirm_drops_candidate_only_where_it_is_set(repo: FakeRepo):

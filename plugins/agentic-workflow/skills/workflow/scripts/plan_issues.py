@@ -5,9 +5,13 @@ The work items of a project are issues (the contract, with every convention,
 is ``reference/issues.md`` in the ``agentic-workflow`` plugin):
 
 * a **feature** carries the label ``feature`` and a title ``Feature: <slug>``
-  (anything after the slug is free text). Its status is a ``status:<value>``
-  label while it is open; a closed feature is ``done``. A feature closed as
-  "not planned" was dropped and is left out. The features it cannot start
+  (anything after the slug is free text). While it is open it carries one
+  ``status:`` label, ``idea``, ``outlined`` or ``planned``. ``building`` and
+  ``built`` are never labels: a ``planned`` feature reads ``building`` once
+  one of its chunk issues is closed and ``built`` once all of them are, so
+  the status moves when a pull request merges and never before. A closed
+  feature is ``done``. A feature closed as "not planned" was dropped and is
+  left out, and so is a chunk closed that way. The features it cannot start
   before are its "blocked by" links;
 * a **chunk** carries ``chunk``, is a sub-issue of its feature, and its title
   starts with its chunk id (``1.4 Agent stylist``). ``candidate`` marks one
@@ -25,6 +29,7 @@ session can reach; nothing here touches a GitHub Project.
     {"repo": "owner/name",
      "features": [{"number": 35, "slug": "rearrangement", "title": "...",
                    "line": "<first line of the body>", "status": "outlined",
+                   "label": "outlined",
                    "shipped": null, "milestone": "M1", "url": "...",
                    "after": ["foundations", "billing/2"],
                    "chunks": [{"number": 39, "id": "1.0a", "title": "1.0a CI",
@@ -32,7 +37,9 @@ session can reach; nothing here touches a GitHub Project.
      "deferred": [{"number": 49, "title": "...", "parent": 42}],
      "backlog": [{"number": 64, "title": "..."}]}
 
-Features are in issue-number order. ``shipped`` is what a done feature's
+Features are in issue-number order. ``label`` is the ``status:`` label as it
+stands (None on a closed feature) and ``status`` is what it reads as once the
+chunk issues are counted. ``shipped`` is what a done feature's
 body gives on a ``**Shipped:** <tag or date>`` line, else the date its issue
 was closed. An ``after`` entry is a feature's slug,
 or ``<slug>/<chunk id>`` when the link points at one chunk of it.
@@ -46,7 +53,7 @@ Usage::
     plan_issues.py create --kind feature|chunk|deferred|backlog --title T
         --body-file F [--parent N] [--status S] [--milestone TITLE]
         [--candidate] [--needs-human] [--blocked-by N ...]
-    plan_issues.py status <feature slug> <status>
+    plan_issues.py status <feature slug> idea|outlined|planned|done
     plan_issues.py link --parent N --child M
     plan_issues.py block --issue N --by M
     plan_issues.py confirm N [N ...]
@@ -69,6 +76,9 @@ from pathlib import Path
 from typing import Any
 
 STATUSES = ("idea", "outlined", "planned", "building", "built", "done")
+LABEL_STATUSES = STATUSES[:3]
+"""The statuses a label carries. ``building`` and ``built`` are read from the
+chunk issues and ``done`` from the feature issue being closed."""
 STATUS_PREFIX = "status:"
 KINDS = ("feature", "chunk", "deferred", "backlog")
 FEATURE_TITLE = re.compile(r"^Feature:\s*([A-Za-z0-9][\w.-]*)")
@@ -85,8 +95,6 @@ LABELS = {
     "status:idea": ("ededed", "Feature status: one paragraph"),
     "status:outlined": ("bfdadc", "Feature status: goal, milestone, checkpoint"),
     "status:planned": ("0e8a16", "Feature status: folder and chunk specs exist"),
-    "status:building": ("0052cc", "Feature status: chunks are landing"),
-    "status:built": ("006b75", "Feature status: all chunks merged, checkpoint pending"),
 }
 
 Api = Callable[..., Any]
@@ -154,21 +162,42 @@ def chunk_id(title: str) -> str:
     return title.split()[0] if title.split() else ""
 
 
-def feature_status(issue: dict) -> str:
-    """``done`` for a closed feature, else its one ``status:`` label's value.
+def status_label(issue: dict) -> str | None:
+    """An open feature's one ``status:`` label's value; None when closed.
 
     An open feature with no such label, or with several, has a status no
     reader can use: it is returned as ``""`` or as the values joined by
     ``+``, both of which ``workflow check`` reports as unknown.
     """
     if issue["state"] == "closed":
-        return "done"
+        return None
     values = [
         name[len(STATUS_PREFIX) :]
         for name in _labels(issue)
         if name.startswith(STATUS_PREFIX)
     ]
     return "+".join(values)
+
+
+def derived_status(label: str, chunks: list[dict]) -> str:
+    """What an open feature labelled ``label`` reads as, given its chunk issues.
+
+    Only ``planned`` moves: to ``building`` once a chunk issue is closed and to
+    ``built`` once every one is. A chunk issue closes when its pull request
+    merges, so these two are facts about ``main`` and nobody writes them.
+    """
+    if label != "planned" or not chunks:
+        return label
+    closed = sum(chunk.get("state") == "closed" for chunk in chunks)
+    if closed == len(chunks):
+        return "built"
+    return "building" if closed else "planned"
+
+
+def feature_status(issue: dict, chunks: list[dict] | None = None) -> str:
+    """``done`` for a closed feature, else its label read through its chunks."""
+    label = status_label(issue)
+    return "done" if label is None else derived_status(label, chunks or [])
 
 
 def shipped(issue: dict) -> str | None:
@@ -208,7 +237,7 @@ def snapshot(api: Api) -> dict:
                 "candidate": "candidate" in _labels(sub),
             }
             for sub in _pages(api, f"issues/{issue['number']}/sub_issues")
-            if "chunk" in _labels(sub)
+            if "chunk" in _labels(sub) and sub.get("state_reason") != "not_planned"
         ]
         for chunk in chunks:
             chunk_owner[chunk["number"]] = (slug, chunk["id"])
@@ -219,7 +248,8 @@ def snapshot(api: Api) -> dict:
                 "slug": slug,
                 "title": issue["title"],
                 "line": first_line(issue.get("body")),
-                "status": feature_status(issue),
+                "status": feature_status(issue, chunks),
+                "label": status_label(issue),
                 "shipped": shipped(issue),
                 "milestone": (issue.get("milestone") or {}).get("title"),
                 "url": issue.get("html_url"),
@@ -329,7 +359,7 @@ def create(
         if not FEATURE_TITLE.match(title):
             raise PlanError("a feature's title is `Feature: <slug>`")
         status = status or "idea"
-        if status not in STATUSES[:-1]:
+        if status not in LABEL_STATUSES:
             raise PlanError(f"a new feature cannot have status `{status}`")
         labels.append(STATUS_PREFIX + status)
     elif status:
@@ -362,7 +392,16 @@ def create(
 
 
 def set_status(api: Api, slug: str, status: str) -> int:
-    """Move feature ``slug`` to ``status``; ``done`` closes it, else it is open."""
+    """Move feature ``slug`` to ``status``; ``done`` closes it, else it is open.
+
+    ``planned`` on a closed feature reopens it. ``building`` and ``built``
+    are refused: they are read from the chunk issues, never set.
+    """
+    if status in ("building", "built"):
+        raise PlanError(
+            f"`{status}` is read from the chunk issues, never set: it follows "
+            "from the pull requests that merged"
+        )
     if status not in STATUSES:
         raise PlanError(f"unknown status `{status}`")
     matches = [
@@ -404,14 +443,14 @@ def main(argv: list[str] | None = None, api: Api | None = None) -> int:
     new.add_argument("--title", required=True)
     new.add_argument("--body-file", required=True, type=Path)
     new.add_argument("--parent", type=int)
-    new.add_argument("--status", choices=STATUSES[:-1])
+    new.add_argument("--status", choices=LABEL_STATUSES)
     new.add_argument("--milestone")
     new.add_argument("--candidate", action="store_true")
     new.add_argument("--needs-human", action="store_true")
     new.add_argument("--blocked-by", type=int, nargs="*", default=[])
     status = commands.add_parser("status", help="set a feature's status")
     status.add_argument("slug")
-    status.add_argument("status", choices=STATUSES)
+    status.add_argument("status", choices=(*LABEL_STATUSES, "done"))
     link_cmd = commands.add_parser("link", help="make one issue a sub-issue")
     link_cmd.add_argument("--parent", required=True, type=int)
     link_cmd.add_argument("--child", required=True, type=int)

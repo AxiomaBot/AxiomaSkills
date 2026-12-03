@@ -333,6 +333,43 @@ def test_status_must_agree_between_issue_and_file(project: Path):
     )
 
 
+def test_the_file_may_be_ahead_by_the_chunks_its_checkout_ticks(project: Path):
+    # A chunk's branch ticks its boxes and moves the file to `built`; the
+    # issue still reads `building` until the merge closes the chunk's issue.
+    landing = FEATURE.replace("- [ ] task", "- [x] task").replace(
+        "status: building", "status: built"
+    )
+    _write(project, "docs/features/alpha/feature.md", landing)
+    assert _findings(project) == []
+    # Ahead by more than that is still a disagreement.
+    _write(project, "docs/features/alpha/feature.md", landing.replace("built", "done"))
+    assert (
+        "docs/features/alpha/feature.md: status `done` disagrees with its "
+        "issue's `building`" in _findings(project)
+    )
+    # And with nothing ticked beyond what merged, the file may not run ahead.
+    _write(
+        project,
+        "docs/features/alpha/feature.md",
+        FEATURE.replace("status: building", "status: built"),
+    )
+    assert (
+        "docs/features/alpha/feature.md: status `built` disagrees with its "
+        "issue's `building`" in _findings(project)
+    )
+
+
+def test_building_and_built_are_never_labels(project: Path):
+    _edit(project, "alpha", label="building")
+    assert (
+        "issue #1: `alpha` carries the label `status:building`; `building` is "
+        "read from the chunk issues, so the label stays `status:planned`"
+        in _findings(project)
+    )
+    _edit(project, "alpha", label="planned")
+    assert _findings(project) == []
+
+
 def test_a_closed_feature_issue_reads_as_done(project: Path):
     _edit(project, "alpha", status="done", chunks=[])
     assert (

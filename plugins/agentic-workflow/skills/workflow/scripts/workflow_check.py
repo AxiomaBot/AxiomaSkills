@@ -24,8 +24,12 @@ What is checked, in order:
   ``Feature: <slug>`` and carries a valid status, no two share a slug; a
   feature at ``planned`` or later has a folder, an earlier one has none, and
   every folder has a feature issue whose status agrees with the file (a
-  closed issue is ``done``). The "blocked by" links between features form no
-  cycle. While a feature is ``planned``, ``building`` or ``built``, every
+  closed issue is ``done``). An issue reads ``building`` or ``built`` from
+  its closed chunk issues, never from a label, so on a chunk's own branch
+  the file is one merge ahead: it may hold the status the issue will read
+  once the open chunk issues whose boxes this checkout ticks have closed.
+  The "blocked by" links between features form no cycle. While a feature is
+  ``planned``, ``building`` or ``built``, every
   chunk heading whose task boxes are not all ticked has a chunk issue under
   the feature, none of its chunk issues is still a ``candidate``, and every
   open one names a chunk the file has a heading for. A ``done`` feature has
@@ -498,9 +502,31 @@ def _ref(feature: dict) -> str:
     return f"issue #{feature.get('number')}"
 
 
-def check_plan(root: Path, report: Report, plan: dict) -> dict[str, str]:
-    """Check the feature issues and return ``{slug: status}`` for each."""
-    statuses: dict[str, str] = {}
+def status_after_ticked(feature: dict, feature_text: str) -> str:
+    """The status ``feature``'s issue will read once every open chunk issue
+    whose boxes ``feature_text`` ticks has closed.
+
+    A chunk's branch ticks its boxes and moves the file's status before the
+    merge that closes the chunk's issue, so until then the file is ahead of
+    the issue by exactly this much.
+    """
+    status = feature.get("status") or ""
+    chunks = feature.get("chunks", [])
+    landing = [
+        chunk
+        for chunk in chunks
+        if chunk.get("state") == "open"
+        and chunk_boxes_ticked(feature_text, chunk.get("id") or "")
+    ]
+    if status not in IN_FLIGHT or not landing:
+        return status
+    after = [{"state": "closed"} if chunk in landing else chunk for chunk in chunks]
+    return _load_plan_issues().derived_status("planned", after)
+
+
+def check_plan(root: Path, report: Report, plan: dict) -> dict[str, dict]:
+    """Check the feature issues and return ``{slug: feature}`` for each."""
+    statuses: dict[str, dict] = {}
     graph: dict[str, list[str]] = {}
     for feature in plan.get("features", []):
         ref, slug, status = _ref(feature), feature.get("slug"), feature.get("status")
@@ -514,7 +540,14 @@ def check_plan(root: Path, report: Report, plan: dict) -> dict[str, str]:
             shown = f"unknown status `{status}`" if status else "no `status:` label"
             report.fail(ref, f"`{slug}` has {shown}")
             continue
-        statuses[slug] = status
+        label = feature.get("label")
+        if label in ("building", "built"):
+            report.fail(
+                ref,
+                f"`{slug}` carries the label `status:{label}`; `{label}` is read "
+                "from the chunk issues, so the label stays `status:planned`",
+            )
+        statuses[slug] = feature
         graph[slug] = [entry.split("/")[0] for entry in feature.get("after", [])]
         folder = root / "docs" / "features" / slug
         if status in FOLDER_STATUSES and not folder.is_dir():
@@ -569,8 +602,8 @@ def check_chunk_issues(report: Report, feature: dict, feature_md: Path) -> None:
             )
 
 
-def check_features(root: Path, report: Report, index: dict[str, str] | None) -> None:
-    """Every feature folder. ``index`` is ``{slug: status}`` from the feature
+def check_features(root: Path, report: Report, index: dict[str, dict] | None) -> None:
+    """Every feature folder. ``index`` is ``{slug: feature}`` from the feature
     issues, or None when the issues were not read (``--offline``)."""
     features_dir = root / "docs" / "features"
     if not features_dir.is_dir():
@@ -617,9 +650,14 @@ def check_features(root: Path, report: Report, index: dict[str, str] | None) -> 
             pass
         elif slug not in index:
             report.fail(rel, f"no feature issue is titled `Feature: {slug}`")
-        elif "status" in meta and index[slug] != status:
+        elif "status" in meta and status not in (
+            index[slug]["status"],
+            status_after_ticked(index[slug], text),
+        ):
             report.fail(
-                rel, f"status `{status}` disagrees with its issue's `{index[slug]}`"
+                rel,
+                f"status `{status}` disagrees with its issue's "
+                f"`{index[slug]['status']}`",
             )
         for title in FEATURE_SECTIONS:
             if not has_section(text, 2, title):
@@ -727,7 +765,7 @@ def run(root: Path, plan: dict | None = None, offline: bool = False) -> Report:
     check_sections(root, report)
     check_models(root, report)
     check_roadmap(root, report)
-    index: dict[str, str] | None = None
+    index: dict[str, dict] | None = None
     if plan is None and not offline:
         issues = _load_plan_issues()
         try:

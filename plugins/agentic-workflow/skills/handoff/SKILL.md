@@ -1,5 +1,5 @@
 ---
-description: Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file and on its issue
+description: Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file
 argument-hint: <feature> <chunk>
 ---
 
@@ -12,9 +12,10 @@ Runs once per chunk, after the build and **before the PR opens**, so the
 bookkeeping is in the same diff the reviewers see and reaches `main` with the
 merge. It writes exactly two files: `docs/features/<feature>/manual_tests.md`
 and `docs/features/<feature>/feature.md` (task boxes and `status` only, never
-prose or scope). When the status moves it also moves the feature issue's
-status, with `plan_issues.py status` (`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`).
-No code, no other issue, nothing else. There is no non-chunk mode: a PR with no
+prose or scope). It writes no issue: the feature issue reads `building` and
+`built` from its closed chunk issues, so it moves when the PR merges
+(`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`). The one exception is step 4's
+backwards move. No code, nothing else. There is no non-chunk mode: a PR with no
 chunk has nothing to hand off.
 
 ## Steps
@@ -55,20 +56,26 @@ chunk has nothing to hand off.
    changed, deferred) stays unchecked and is named in the report. Never touch
    the `## Test checkpoint` boxes or its `Signed off by` line — those record
    the human's manual sign-off.
-4. **Set the status.** In the feature file's frontmatter and on the feature
-   issue (`python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py
-   status <feature> <status>`): `planned` → `building` when this is the first
-   chunk to land; `building` → `built` when every chunk's boxes are now all
-   ticked. Never `done` — that is the human's, at sign-off. The issue moves
-   now and the file with the merge; if the PR is abandoned, moving the issue
-   back is part of abandoning it, so say so in the report when you escalate
-   one. Leave the chunk's own issue alone: the merge closes it.
+4. **Set the status** in the feature file's frontmatter: `planned` →
+   `building` when this is the first chunk to land; `building` → `built` when
+   every chunk's boxes are now all ticked. Never `done` — that is the
+   human's, at sign-off. Write nothing to the feature issue and leave the
+   chunk's own issue alone: the merge closes the chunk's issue, and the
+   feature issue reads its status from that, at the moment the file reaches
+   `main`. Until then `workflow check` on this branch accepts the file being
+   that one merge ahead.
    **The one way a status moves backwards:** new unchecked items landing in a
-   feature the human already signed off. `done` → `built` then, in both
-   places at once — `status <feature> built` reopens the closed feature
-   issue. Say so at the top of the report:
-   the human signed that feature off once and has to know it is carrying
-   untested work again.
+   feature the human already signed off. `done` → `built` in the file, and
+   reopen the closed feature issue now, before the merge:
+   `python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py status <feature> planned`.
+   It then reads its status from its chunk issues like any open feature.
+   This is the only write this skill makes to an issue, and it is early on
+   purpose: a signed-off feature carrying untested work should stop reading
+   `done` as soon as that is known. If the PR is abandoned, closing the
+   issue again (`status <feature> done`) is part of abandoning it, so say so
+   in the report when you escalate one. Say the reopening at the top of the
+   report: the human signed that feature off once and has to know it is
+   carrying untested work again.
    A feature reading `done` over an unchecked checklist is the one state this
    bookkeeping exists to prevent, and nothing mechanical catches it: the
    layout check only tests that the file and the issue agree, and they would

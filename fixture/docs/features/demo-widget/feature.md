@@ -1,5 +1,5 @@
 ---
-status: building
+status: planned
 depends-on:
   - demo-foundation/1 (on main)
 dark-ship: `widgets.demo_enabled`, checked in `src/widgets.py` before any demo list is returned; the caller only mirrors it

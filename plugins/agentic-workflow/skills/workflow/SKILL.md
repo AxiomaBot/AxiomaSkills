@@ -82,15 +82,20 @@ starting points, one result:
   `## Backlog`, and `docs/deferred.md` holds the entries. Move it, changing
   nothing in the plan itself:
   - every `## Features` and `## Done` row becomes a feature issue with the
-    row's status (a Done row is created, then closed with
+    row's status, except that a `building` or `built` row is created
+    `planned`: those two are read from its chunk issues (a Done row is
+    created, then closed with
     `plan_issues.py status <slug> done`, its `Shipped` cell on a
     `**Shipped:**` line of the body). An outlined feature's outline, or an
     idea's paragraph, becomes the issue's body;
   - every `After` entry becomes a "blocked by" link;
   - for each feature at `planned`, `building` or `built`, every chunk heading
-    whose boxes are not all ticked becomes a chunk issue. Landed chunks get
-    none: their pull requests are the record. A chunk an outline names
-    becomes a `candidate` chunk issue;
+    becomes a chunk issue. One whose boxes are all ticked has already
+    landed: close its issue as soon as it is created (the command is in
+    `${CLAUDE_PLUGIN_ROOT}/reference/issues.md`), so the feature reads the
+    status its file holds. A `done` feature's chunks get none: their pull
+    requests are the record. A chunk an outline names becomes a `candidate`
+    chunk issue;
   - every open `docs/deferred.md` entry becomes a deferred issue, under the
     chunk or feature the file says takes it. Resolved entries are dropped;
   - every `## Backlog` line becomes a backlog issue;
@@ -154,5 +159,6 @@ The feature file and chunk file templates live at
 
 Status values, in order: `idea` → `outlined` → `planned` (folder exists) →
 `building` → `built` (all chunks merged, checkpoint pending) → `done` (the
-feature issue is closed). A feature at `planned` or later has a folder; an
-earlier one does not.
+feature issue is closed). `building` and `built` are read from the feature's
+closed chunk issues, never set. A feature at `planned` or later has a folder;
+an earlier one does not.
