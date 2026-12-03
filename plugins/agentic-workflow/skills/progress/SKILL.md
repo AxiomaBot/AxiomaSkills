@@ -8,50 +8,52 @@ argument-hint: "[<target-feature>]"
 **Tier:** coding (floor sonnet) — stop if this session is below it; never
 switch the session down.
 
-Draw where the project stands, from the files the other skills keep current.
-**This skill writes nothing to the project.** It writes one HTML file outside
-the repository and hands it over.
+Draw where the project stands, from the GitHub issues and the files the
+other skills keep current. **This skill writes nothing**, to the project or
+to an issue. It writes one HTML file outside the repository and hands it
+over.
 
 Target: `$ARGUMENTS`. If it names a feature, the page ends at that feature
 and marks it as the destination (for "from here to go-live", say). If it is
 empty, the page shows the whole roadmap. The user may name the end point in
-words ("to go-live", "to v1"). Map that to the roadmap row it means. If two
-rows could fit, ask when attended; unattended, leave the target off and say
-so.
+words ("to go-live", "to v1"). Map that to the feature it means. If two
+could fit, ask when attended; unattended, leave the target off and say so.
 
 ## What the page shows, and where each part comes from
 
 `${CLAUDE_PLUGIN_ROOT}/skills/progress/scripts/progress.py` does all the
 reading and drawing. Its docstring is the contract, so don't re-derive a rule
-from the files by hand.
+by hand.
 
-- **Shipped**: the `## Done` rows, in table order.
-- **Ahead**: the `## Features` rows, in **waves**. Wave 1 is everything that
+- **Shipped**: the closed feature issues, in issue order.
+- **Ahead**: the open feature issues, in **waves**. Wave 1 is everything that
   can start now, and features in the same wave can be built in parallel.
-  What a feature waits on is its row's `After` cell plus its `feature.md`
-  `depends-on`. A line joins a feature to what waits on it in the next wave,
-  solid when met and dashed while waiting; every other edge, including what
-  a feature waits on from Shipped, shows as a chip only. The header counts
-  the waves ahead (or to the target): the sequential steps left.
+  What a feature waits on is its issue's "blocked by" links plus its
+  `feature.md` `depends-on`. A line joins a feature to what waits on it in
+  the next wave, solid when met and dashed while waiting; every other edge,
+  including what a feature waits on from Shipped, shows as a chip only. The
+  header counts the waves ahead (or to the target): the sequential steps
+  left.
 - **Manual checkpoint progress**: ticked out of total top-level items per
   `##` checkpoint in each feature's `manual_tests.md`, and the sign-off line.
-- A **status disagreement** between a `roadmap.md` row and its `feature.md`
+- A **status disagreement** between a feature's issue and its `feature.md`
   shows as a chip on that feature. The page reports the disagreement but
-  can't say which file is right.
+  can't say which is right.
 
-If `roadmap.md` has no `After` column, the roadmap hasn't declared any order
-between outlined features. Ahead then falls back to table order, one feature
-per row, and the page says so. Tell the user that adding the column (see
-`${CLAUDE_PLUGIN_ROOT}/templates/roadmap.md`) is what shows the parallel
-work. Don't add it yourself: this skill writes nothing, and what waits on
-what is a planning call.
+Features with no "blocked by" link between them all land in wave 1. If that
+is not true of the project, the order has not been declared: say so, and
+that the `roadmap` skill's `refine` mode is what adds a link. Don't add one
+yourself: this skill writes nothing, and what waits on what is a planning
+call.
 
 The page does not show chunk-level build progress, dates or forecasts, and it
-has nothing that isn't in those files.
+has nothing that isn't in the issues or those files.
 
 ## Steps
 
-1. **Read, don't write.** Read `roadmap.md`. Then read `feature.md` and
+1. **Read, don't write.** Read `roadmap.md` and the plan
+   (`python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py show`).
+   Then read `feature.md` and
    `manual_tests.md` for each feature in flight (`planned`, `building`,
    `built`) and for the most recently done one. Run `git log --oneline -15`
    to see what just landed. Nothing else is needed.
@@ -87,8 +89,10 @@ has nothing that isn't in those files.
      Without it the file is a complete document to open in a browser.
    - Quote each argument for the shell. A headline with an apostrophe
      inside single quotes breaks the command.
-   - Exit 2 means a bad argument or no `roadmap.md`, and the message names
-     it. Fix the argument; never edit the project to fit the script.
+   - Exit 2 means a bad argument, no `roadmap.md`, or issues that could not
+     be read, and the message names it. Fix the argument; never edit the
+     project to fit the script. If GitHub cannot be reached, say so and
+     stop: there is no page without the issues.
 
 4. **Hand it over.** If this session has a tool that publishes an HTML page
    (an Artifact tool, for example), publish the file and give the link.
@@ -97,5 +101,5 @@ has nothing that isn't in those files.
 
 5. **Report** in two or three lines: the link or path, and the one fact the
    page leads with. If the page shows a status-disagreement chip, name it and
-   point to `/agentic-workflow:workflow check`. Don't fix it here: which file
-   is right is the human's call, and this skill writes nothing.
+   point to `/agentic-workflow:workflow check`. Don't fix it here: which of
+   the two is right is the human's call, and this skill writes nothing.

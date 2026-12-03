@@ -128,7 +128,7 @@ A `[PROCESS ARTIFACT …]` line is not truncation and needs no follow-up.
    weakened expiry, or a missing bypass test for one of those. Say which of
    those you saw, since **that is the only thing that drains them** and a
    reader who takes "no blocking issues" for "done" loses them to this
-   thread. Name the ones a fix or an existing `docs/deferred.md` entry has
+   thread. Name the ones a fix or an existing deferred issue has
    already drained too, and say so — the reviewers are fresh each round and
    restate those forever, and `fix-review` will stop on a report where
    everything is already drained. Otherwise, with no unresolved truncation

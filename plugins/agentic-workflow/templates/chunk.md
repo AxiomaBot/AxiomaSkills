@@ -14,7 +14,7 @@
 1. <task> — files: <paths>
 
 ## Deferred items pulled in
-- <entry title from docs/deferred.md> (or: none)
+- #<issue number> <entry title> (or: none)
 
 ## Out of scope
 - <deliberately not done here>

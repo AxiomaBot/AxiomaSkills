@@ -56,7 +56,10 @@ Two things that are *not* namespaced and are worth keeping apart:
 ## The loop at a glance
 
 ```
-roadmap.md                       direction + the feature index
+roadmap.md                       the direction
+GitHub issues                    the feature index: each feature's status and
+                                 what it waits on, its chunks, deferred
+                                 entries, the backlog
 docs/features/<slug>/feature.md  one feature: goal, decisions, chunks with
                                  specs, dependencies, dark-ship line, checkpoint
       │
@@ -71,6 +74,7 @@ build <feature> <chunk>          implements unattended: code + tests
       ▼
 handoff <feature> <chunk>        manual test steps → the feature's
                                  manual_tests.md; boxes ticked; status set
+                                 in the file (the issue follows the merge)
       │
       ▼
 open the PR → pr-review          two fresh reviewer subagents on the diff:
@@ -81,7 +85,8 @@ fix-review (if blocking)         fix every blocking issue, push once,
                                  pr-review the new head; clean is a stop
       │
       ▼
-squash-merge to main             main is always CI-green but NOT released
+squash-merge to main             main is always CI-green but NOT released;
+                                 the merge closes the chunk's issue
       │
       ▼  (once every chunk in a checkpoint's range is merged)
 YOU: run the checklist           docs/features/<slug>/manual_tests.md
@@ -125,13 +130,18 @@ Three properties hold the whole thing together:
 
 - Claude Code with plugin support.
 - Python 3.10+ on `PATH` for the bundled scripts — the three the skills run
-  (`workflow_check.py`, `review_context.py`, `progress.py`) and the CI guard
+  (`workflow_check.py` with `plan_issues.py`, `review_context.py`,
+  `progress.py`) and the CI guard
   `check_committed_permission_grants.py`. Standard library only, nothing to
   install. A project with a managed environment prefixes the skills' scripts
   the way its own `CLAUDE.md` → Commands does (`poetry run`, `uv run`, …);
   the CI guard runs on the GitHub runner's `python3`.
-- `git`, and `gh` or equivalent for the skills that open PRs and post review
-  comments.
+- `git`, and `gh` for the skills that open PRs, post review comments and
+  read or write the plan's issues. Everything goes through `gh api` and
+  GitHub's REST API, which is what a cloud session can reach.
+- A GitHub repository with issues enabled. Sub-issues and "blocked by" links
+  carry the plan's structure. A GitHub Project is optional and yours to
+  create: see [The plan lives in GitHub issues](#the-plan-lives-in-github-issues).
 
 ### Local development of the plugin itself (verified)
 
@@ -301,8 +311,9 @@ not read is worse than no control at all.
 judgment, and it stops if there is nobody to ask. It handles both a fresh
 project and a migration from an older shape (one plan file, one test
 checklist, one deferred log): superseded files move to `docs/archive/`
-verbatim, closed phases compress to one row each under `## Done`, and the
-phase in flight becomes the first feature folder.
+verbatim, closed phases compress to one closed feature issue each, and the
+phase in flight becomes the first feature folder. It also needs `gh api` to
+reach the repository's issues, because that is where the plan goes.
 
 What you end up with:
 
@@ -310,7 +321,7 @@ What you end up with:
 CLAUDE.md                      # ## Commands + ## Models (+ your own content)
 AGENTS.md                      # ## Domain rules for code review,
                                #   ## Release model, ## Weak spots
-roadmap.md                     # direction, the feature index, done, backlog
+roadmap.md                     # the direction, and where the plan lives
 docs/
   features/<slug>/
     feature.md                 # goal, decisions, chunks with specs,
@@ -318,17 +329,18 @@ docs/
     chunks/<n>-<slug>.md       # one build contract per chunk
     manual_tests.md            # this feature's checkpoint checklist
   retros/<slug>.md             # one per feature
-  deferred.md                  # actionable only
   weak-spots.md                # capped at 30; only the retro skill writes it
-  roadmap_changelog.md
 .github/workflows/pr-guards.yml
 scripts/check_committed_permission_grants.py
 scripts/check_review_coverage.sh
 ```
 
+And, in the repository's issues: the labels, one feature issue per feature
+with its status and "blocked by" links, and the backlog.
+
 `check` runs `skills/workflow/scripts/workflow_check.py` and writes nothing.
-Exit 0 means every structural rule held; otherwise each finding is one
-`<file>: <what>` line. It is a check on the layout and on the *shape* of what
+Exit 0 means every structural rule held, in the files and between the files
+and the issues; otherwise each finding is one `<file or issue>: <what>` line. It is a check on the layout and on the *shape* of what
 the files claim — a `dark-ship` line passes because it names a non-UI code
 reference, not because anything confirmed that gate exists, is reached on
 every path, or defaults off. Read a clean run as "nothing structural is
@@ -343,11 +355,78 @@ Once `check` passes, cut the first feature into chunks and run one:
 
 ---
 
+## The plan lives in GitHub issues
+
+From 0.8.0 the work items are issues, so you can follow progress on GitHub
+instead of reading a table in a file. The files keep what a builder or a
+reviewer needs from a checkout; the issues keep what changes as work moves.
+
+| In an issue | In the repository |
+|-------------|-------------------|
+| Each feature: its status, its outline, what it waits on | `roadmap.md`: the direction |
+| Each chunk: open until its pull request merges | `feature.md`: decisions and each chunk's spec block |
+| Deferred entries and the backlog | Chunk build contracts, `manual_tests.md`, retros, `docs/weak-spots.md` |
+
+- A **feature** is an issue labelled `feature`, titled `Feature: <slug>`, in
+  a milestone of its own, with a `status:` label (`idea`, `outlined` or
+  `planned`). It reads `building` and `built` from its closed chunk issues,
+  so those move when a pull request merges. Closing it is your sign-off.
+- A **chunk** is a sub-issue of its feature, titled with its chunk id. Its
+  pull request says `Closes #<n>`, so merging closes it.
+- A **deferred entry** is an issue labelled `deferred`, under the chunk or
+  feature that will take it. The **backlog** is the issues labelled
+  `backlog`. `needs-human` marks whatever waits on you.
+- **Order** is "blocked by" links.
+
+The full contract, with every command, is
+[`reference/issues.md`](reference/issues.md). The skills go through one
+script, `skills/workflow/scripts/plan_issues.py`, so the conventions are in
+one place.
+
+**The board is yours to create.** No skill touches a GitHub Project: a cloud
+session's token usually cannot reach one, and nothing should depend on it.
+Create a Project, switch on its built-in "Auto-add to project" workflow for
+the repository with the filter `is:issue`, keep "Item closed → Done" on, and
+add the existing issues once. Group a view by milestone, and show the
+"Parent issue" and "Sub-issues progress" fields.
+
+**What this costs.** The plan now needs GitHub: `roadmap`, `handoff` and
+`workflow check` stop when the issues cannot be read, rather than writing
+the plan somewhere else. `workflow check --offline` checks the files alone
+and says so. Issue text is in no diff, so the reviewers never see it; a
+decision that needs a reviewer belongs in `feature.md`. And an issue is held
+to the same rules as a committed file: no secret, and nothing your
+`AGENTS.md` keeps out of tracked files.
+
+### Upgrading from 0.7 or earlier
+
+0.8.0 does not read the old layout: `workflow check` fails a `roadmap.md`
+that still has a `## Features`, `## Done` or `## Backlog` section. Move the
+plan once, attended, between chunks:
+
+```shell
+/agentic-workflow:workflow init
+```
+
+and say it is an upgrade. It shows the issues it will create, creates them
+(features with their statuses and order, the chunks of every feature in
+flight, the open deferred entries, the backlog), cuts `roadmap.md` down to its direction and
+removes `docs/deferred.md` and `docs/roadmap_changelog.md`. A chunk of a
+feature in flight that has already landed gets an issue that is closed at
+once, so the feature reads `building` or `built` as its file does; a done
+feature's chunks get none. Then two edits by hand in your
+own `AGENTS.md`, which the plugin never rewrites: any rule that names
+`docs/deferred.md` or a `roadmap.md` row now means a deferred issue or the
+feature issue.
+
+---
+
 ## Your jobs (everything else is the agents')
 
-1. **Decide what to build** — keep `roadmap.md` honest. `roadmap detail` turns
-   the next outlined feature into `docs/features/<slug>/feature.md` with
-   PR-sized chunks.
+1. **Decide what to build** — keep the direction in `roadmap.md` and the
+   feature issues honest. `roadmap detail` turns the next outlined feature
+   into `docs/features/<slug>/feature.md` with PR-sized chunks, and a chunk
+   issue for each.
 2. **Answer questions at plan time** (attended), or **skim the recorded
    assumptions afterwards** (`--auto`).
 3. **Respond to escalations** — the autonomous pipeline stops and asks you at a
@@ -356,7 +435,7 @@ Once `check` passes, cut the first feature into chunks and run one:
 4. **Run the manual-test checklist** in `docs/features/<slug>/manual_tests.md`
    when a checkpoint is reached — once per checkpoint, not per chunk.
 5. **Sign off and release**: mark the feature `done` in `feature.md` and
-   `roadmap.md`, then trigger your project's release the way `AGENTS.md` →
+   close its feature issue, then trigger your project's release the way `AGENTS.md` →
    Release model describes. Sign-off is the point at which you open the
    feature's `dark-ship` gate; the release may already have happened.
 
@@ -403,15 +482,15 @@ switches your session down.
 | Skill | Tier | What it does | Writes |
 |-------|------|--------------|--------|
 | `workflow init\|check` | coding | Scaffold or migrate a project into the per-feature workflow layout (`init`), or verify it (`check`) — the layout, the `AGENTS.md`/`CLAUDE.md` sections, the model floors, and every `depends-on` entry | `init`: the skeleton above. `check`: nothing |
-| `roadmap init\|detail\|refine` | planning | Plan-stage skill — create the roadmap, detail one feature into chunks with specs, or fold a change in as a diff. **Attended only.** | `roadmap.md`, `docs/features/<slug>/feature.md`, and — `refine` only — a dated line in `docs/roadmap_changelog.md` |
+| `roadmap init\|detail\|refine` | planning | Plan-stage skill — create the roadmap, detail one feature into chunks with specs, or fold a change in as a diff. **Attended only.** | `roadmap.md`, `docs/features/<slug>/feature.md`, the feature, chunk and backlog issues, and — `refine` only — a dated comment on each feature issue it changes |
 | `plan <feature> <chunk> [--auto]` | planning | Plan one chunk — resolve every question, derive its invariants, write the build contract. Refuses until every `depends-on` chunk is on `main`, marks a chunk that has outgrown the size rule `[?]` for `roadmap refine`, verifies every claim it makes about existing code, and picks the build model | `docs/features/<slug>/chunks/<n>-<slug>.md` |
-| `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, `docs/deferred.md` for out-of-scope finds |
-| `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status, update the `roadmap.md` index row. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md`, the `roadmap.md` row |
+| `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, a deferred issue for each out-of-scope find |
+| `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md` |
 | `pr-review [PR#] [--model <m>]` | coding (spawns the review tiers) | Run both PR reviews (code quality + security) as fresh, diff-only subagents on the PR head, post their reports, and report the verdicts. Run after opening a PR and after **every** push | PR comments only |
-| `fix-review` | fix-review | Address both PR reviews — self-fetches the quality report and the security verdict for the current head — fix every blocking issue with a sibling sweep, and file or escalate every security-relevant finding even on an otherwise-clean head. Disagrees only with file-and-line evidence | code, tests, `docs/deferred.md` |
+| `fix-review` | fix-review | Address both PR reviews — self-fetches the quality report and the security verdict for the current head — fix every blocking issue with a sibling sweep, and file or escalate every security-relevant finding even on an otherwise-clean head. Disagrees only with file-and-line evidence | code, tests, deferred issues |
 | `auto-chunk <feature> <chunk>` | coding (spawns the rest) | Run one chunk end to end unattended — plan → build → handoff → PR → review loop → squash-merge. You only initialize and manual-test | everything above |
 | `retro <feature>` | planning | Feature close — measure how a completed feature actually went, default to "no change", propose at most three workflow edits, each naming what it replaces. **The only writer of `docs/weak-spots.md`** | `docs/retros/<slug>.md`, `docs/weak-spots.md` |
-| `progress [<target>]` | coding | Render the roadmap as one HTML page on demand: shipped features, then the rest in waves of what can be built in parallel (from `After` and `depends-on`), each feature's manual-checkpoint progress, and status disagreements between `roadmap.md` and `feature.md`. Ends at `<target>` when given. The drawing is `skills/progress/scripts/progress.py`; the model writes only the headline, summary and up to three notes | Nothing in the project: one HTML file in a temp path, published as an artifact when the session can |
+| `progress [<target>]` | coding | Render the roadmap as one HTML page on demand: shipped features, then the rest in waves of what can be built in parallel (from the issues' "blocked by" links and `depends-on`), each feature's manual-checkpoint progress, and status disagreements between a feature's issue and its `feature.md`. Ends at `<target>` when given. The drawing is `skills/progress/scripts/progress.py`; the model writes only the headline, summary and up to three notes | Nothing in the project: one HTML file in a temp path, published as an artifact when the session can |
 
 Harness skills the workflow leans on but does not ship: a code-review skill
 for the pre-PR self-review, and your project's own end-to-end verify skill if
@@ -451,20 +530,25 @@ exists to prevent.
 
 | File | What it is | Who writes it | When you read it |
 |------|-----------|---------------|------------------|
-| `roadmap.md` | Direction, the feature index with statuses and what each waits on (`After`), outlined features, the backlog | You + `roadmap`; `handoff` (a feature's row); you (marking `done`) | When deciding what's next |
+| `roadmap.md` | The direction, and a note on where the plan lives | You + `roadmap` | When the direction changes |
+| GitHub issues | The feature index: each feature's status, outline and what it waits on; its chunks; deferred entries (**actionable only**); the backlog | `roadmap`; `build`, `fix-review` (deferred entries); you (closing a feature at sign-off) | When deciding what's next — on the board, or with `progress` |
 | `docs/features/<slug>/feature.md` | One feature: goal, milestone, settled decisions, chunks with spec blocks, `depends-on`, `dark-ship`, checkpoint | `roadmap detail`; `handoff` (boxes + status); you (`done`, sign-off) | When starting or reviewing a feature |
 | `docs/features/<slug>/chunks/<n>-<slug>.md` | One chunk's build contract: invariants, decisions or assumptions, tasks, manual test steps, `Build model:` | `plan` | Skim the assumptions after an `--auto` plan |
 | `docs/features/<slug>/manual_tests.md` | That feature's checkpoint checklist | `handoff` | At the checkpoint — your main job |
 | `docs/weak-spots.md` | The repo's recurring classes of mistake, capped at 30 | `retro`, and nothing else | Rarely — `build` and both reviewers read it for you |
-| `docs/deferred.md` | Parked bugs, cleanups, tests — **actionable only** | `build`, `fix-review` | Rarely — `plan` offers the relevant entries back |
-| `docs/roadmap_changelog.md` | Dated one-liners for every roadmap refinement | `roadmap refine` | When asking "why did the plan change?" |
 | `docs/retros/` | Per-feature retro reports | `retro` | At feature close — approve or reject its proposals |
 | `AGENTS.md` | Domain rules, release model, weak-spots pointer — the agents' contract | You (rarely) | When the rules of the game change |
 | `CLAUDE.md` | `## Commands` and `## Models`, plus whatever else your project keeps there | You | When the toolchain or the model policy changes |
 
-Feature statuses, in order: `idea` → `outlined` (both live in `roadmap.md`
-only) → `planned` (folder exists) → `building` → `built` (all chunks merged,
-checkpoint pending) → `done` (checkpoint signed off). `roadmap detail` is what
+Feature statuses, in order: `idea` → `outlined` (both live in the feature
+issue only) → `planned` (folder exists) → `building` → `built` (all chunks
+merged, checkpoint pending) → `done` (checkpoint signed off, issue closed).
+On the feature issue, `idea`, `outlined` and `planned` are a `status:` label,
+and `building` and `built` are read from its chunk issues: one closed, then
+all closed. Nobody sets those two, so the issue never runs ahead of `main`.
+Once the folder exists the status is also a line in `feature.md`, moved by
+`handoff` in the chunk's own pull request; `workflow check` reports it when
+the two disagree. `roadmap detail` is what
 moves a feature from `outlined` to `planned` and creates its folder.
 
 ### Writing good chunks: the spec block
@@ -495,7 +579,7 @@ your project is ever regenerated from here.
 
 | Template | Where it lands | Notes |
 |----------|----------------|-------|
-| `templates/roadmap.md` | `roadmap.md` | Direction, Features, Done, Backlog — the four sections `check` requires. The Features table's `After` column names the features a row cannot start before; `check` rejects an entry with no row and a cycle, and `progress` lays features out in parallel waves from it |
+| `templates/roadmap.md` | `roadmap.md` | The Direction section `check` requires, and a note that the work items are issues. `check` rejects a `## Features`, `## Done` or `## Backlog` section: a second index is one that drifts |
 | `templates/weak-spots.md` | `docs/weak-spots.md` | Header, the expiry rule, the tag vocabulary, an empty five-column table. On a migration, seeded one line per recurring-blocker category from your old build prompt, anecdotes dropped |
 | `templates/feature.md` | `docs/features/<slug>/feature.md` | Written by `roadmap detail` per feature, not by `init` itself |
 | `templates/chunk.md` | `docs/features/<slug>/chunks/<n>-<slug>.md` | Written by `plan` per chunk |
@@ -506,10 +590,10 @@ your project is ever regenerated from here.
 | `templates/check_review_coverage.sh` | `scripts/` (executable) | Fails a PR whose head has not had both review reports posted |
 
 `init` also writes, with no template: `CLAUDE.md` → `## Commands` (your
-project's own lint, format and test commands), plus
-`docs/deferred.md`, `docs/roadmap_changelog.md`, and `docs/features/` and
+project's own lint, format and test commands), plus `docs/features/` and
 `docs/retros/` with a `.keep` in each, because git carries files, not
-directories.
+directories. `reference/issues.md` is not a template: the skills read it
+from the plugin, as the contract for the plan's issues.
 
 `pr-guards.yml` and its two scripts are **committed to your project and never
 regenerated from the plugin**: GitHub Actions runs against your checkout, not
@@ -532,9 +616,9 @@ upgrading the plugin does not move it — do it by hand, in three steps:
    `actions/checkout@v7` (no `fetch-depth: 0`), no jq step, no `BASE_SHA`
    env, and `run: python3 scripts/check_committed_permission_grants.py`.
 
-**Do not re-run `workflow init` for this.** `init` is not idempotent — it
-rewrites `roadmap.md`, `docs/weak-spots.md` and your `## Models` table from
-the templates, discarding a running project's plan.
+**Do not re-run `workflow init` for this.** A fresh `init` is not
+idempotent — it rewrites `roadmap.md`, `docs/weak-spots.md` and your
+`## Models` table from the templates.
 
 Expect the first PR after the swap to fail if a grant is already committed:
 the new check is absolute, so it reports what the old differential one had
@@ -591,8 +675,8 @@ Who picks, and where it is recorded:
 - **A clean head is a stop.** Non-blocking findings stay in the PR thread;
   nobody opens a push to file them. There is no harvest step anywhere
   downstream. The one carve-out: a security-relevant observation, or a "needs
-  broader manual review" item, is `fix-review`'s to verify, fix, file to
-  `docs/deferred.md`, or escalate before merge — so one of those is what makes
+  broader manual review" item, is `fix-review`'s to verify, fix, file as a
+  deferred issue, or escalate before merge — so one of those is what makes
   a head *not* clean, and is worth a `fix-review` run on its own. **Nothing
   else drains them.**
 - **Branching:** trunk-based. Every chunk is its own branch and PR into `main`;
@@ -634,8 +718,9 @@ Who picks, and where it is recorded:
 - **Checkpoint reached:** run `docs/features/<slug>/manual_tests.md` one
   session at a time, in the order the file gives, and report failures by
   item title or chunk tag.
-- **You spot a bug mid-anything:** don't chase it — ask for it to be appended
-  to `docs/deferred.md`; `plan` offers it back at the right chunk.
+- **You spot a bug mid-anything:** don't chase it — file it as an issue
+  labelled `deferred` (or ask for it to be); `plan` offers it back at the
+  right chunk.
 - **The method itself let something through:** file a
   [workflow finding](#reporting-a-workflow-finding) on this repo.
 

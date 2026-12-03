@@ -1,5 +1,5 @@
 ---
-description: Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status, update the roadmap.md index row
+description: Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file
 argument-hint: <feature> <chunk>
 ---
 
@@ -10,10 +10,12 @@ switch the session down.
 
 Runs once per chunk, after the build and **before the PR opens**, so the
 bookkeeping is in the same diff the reviewers see and reaches `main` with the
-merge. It writes exactly three files: `docs/features/<feature>/manual_tests.md`,
-`docs/features/<feature>/feature.md` (task boxes and `status` only, never
-prose or scope), and `roadmap.md` (the feature's index row only). No code, no
-`docs/deferred.md`, nothing else. There is no non-chunk mode: a PR with no
+merge. It writes exactly two files: `docs/features/<feature>/manual_tests.md`
+and `docs/features/<feature>/feature.md` (task boxes and `status` only, never
+prose or scope). It writes no issue: the feature issue reads `building` and
+`built` from its closed chunk issues, so it moves when the PR merges
+(`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`). The one exception is step 4's
+backwards move. No code, nothing else. There is no non-chunk mode: a PR with no
 chunk has nothing to hand off.
 
 ## Steps
@@ -54,22 +56,35 @@ chunk has nothing to hand off.
    changed, deferred) stays unchecked and is named in the report. Never touch
    the `## Test checkpoint` boxes or its `Signed off by` line — those record
    the human's manual sign-off.
-4. **Set the status.** In the feature file's frontmatter and the matching
-   `roadmap.md` row: `planned` → `building` when this is the first chunk to
-   land; `building` → `built` when every chunk's boxes are now all ticked.
-   Never `done` — that is the human's, at sign-off.
+4. **Set the status** in the feature file's frontmatter: `planned` →
+   `building` when this is the first chunk to land; `building` → `built` when
+   every chunk's boxes are now all ticked. Never `done` — that is the
+   human's, at sign-off. Write nothing to the feature issue and leave the
+   chunk's own issue alone: the merge closes the chunk's issue, and the
+   feature issue reads its status from that, at the moment the file reaches
+   `main`. Until then `workflow check` on this branch accepts the file being
+   that one merge ahead.
    **The one way a status moves backwards:** new unchecked items landing in a
-   feature the human already signed off. `done` → `built` then, in both
-   places at once — and in `roadmap.md` that means **moving the row out of
-   `## Done` and back into `## Features`** carrying the new status, because
-   `## Done` has no status column and a folder linked from there reads as
-   `done` whatever the feature file says. Say so at the top of the report:
-   the human signed that feature off once and has to know it is carrying
-   untested work again.
+   feature the human already signed off. `done` → `built` in the file, and
+   reopen the closed feature issue now, before the merge:
+   `python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py status <feature> planned`.
+   It then reads its status from its chunk issues like any open feature, so
+   this chunk needs its own chunk issue under the feature first, the one
+   the PR closes. `roadmap refine` creates it when it adds the chunk. If
+   there is none, do not reopen: stop and report it, because a reopened
+   feature with no open chunk issue reads `planned` while its file says
+   `built`, and `workflow check` cannot tell which is right.
+   This is the only write this skill makes to an issue, and it is early on
+   purpose: a signed-off feature carrying untested work should stop reading
+   `done` as soon as that is known. If the PR is abandoned, closing the
+   issue again (`status <feature> done`) is part of abandoning it, so say so
+   in the report when you escalate one. Say the reopening at the top of the
+   report: the human signed that feature off once and has to know it is
+   carrying untested work again.
    A feature reading `done` over an unchecked checklist is the one state this
    bookkeeping exists to prevent, and nothing mechanical catches it: the
-   layout check only tests that the two files agree, and they would both be
-   wrong together. Their already-checked items stay checked.
+   layout check only tests that the file and the issue agree, and they would
+   both be wrong together. Their already-checked items stay checked.
 5. **Make the checkpoint runnable** — only when this chunk is the last one
    feeding its checkpoint: every chunk the feature file puts in that
    checkpoint's range now has all its boxes ticked. For a feature with one

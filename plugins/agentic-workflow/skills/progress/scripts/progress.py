@@ -8,50 +8,54 @@ file; it never edits the project.
 
 What it reads:
 
-* ``roadmap.md`` -- the H1 for the project name, the ``## Done`` rows, and the
-  ``## Features`` rows with their optional ``After`` column.
-* ``docs/features/<slug>/feature.md`` for every row that links a folder: the
-  frontmatter ``status`` (shown when it disagrees with the roadmap row) and
+* ``roadmap.md`` -- the H1, for the project name.
+* The feature issues, through the ``workflow`` skill's ``plan_issues.py``:
+  each feature's status, the first line of its body, what it shipped as, its
+  "blocked by" links and its chunk issues.
+* ``docs/features/<slug>/feature.md`` for every feature with a folder: the
+  frontmatter ``status`` (shown when it disagrees with the issue, allowing
+  for the chunks this checkout ticks ahead of their merge) and
   ``depends-on``, the task boxes under each chunk heading, and the sign-off
   line under ``## Test checkpoint``.
 * ``docs/features/<slug>/manual_tests.md``: the top-level ``- [ ]`` and
   ``- [x]`` items under each ``##`` checkpoint heading, and its sign-off line.
 
-What a feature waits on is its ``depends-on`` entries plus its ``After``
-entries, each feature counted once. A ``<feature>/<chunk>`` entry is met when
-every task box under that chunk's heading is ticked or its feature is
-``built`` or ``done``; a bare ``<feature>`` entry waits for the whole feature.
+What a feature waits on is its ``depends-on`` entries plus its issue's
+"blocked by" links, each feature counted once. A ``<feature>/<chunk>`` entry
+is met when that chunk's issue is closed, every task box under its heading is
+ticked, or its feature is ``built`` or ``done``; a bare ``<feature>`` entry
+waits for the whole feature.
 
-The page has two parts. **Shipped** lists the ``## Done`` rows in table order.
-**Ahead** lays the other rows out in waves: wave 1 is every feature with
+The page has two parts. **Shipped** lists the done features in issue order.
+**Ahead** lays the others out in waves: wave 1 is every feature with
 nothing unmet to wait on, and each later wave waits on something in an
 earlier one, so features in the same wave can be built in parallel. A line
 joins a feature to what waits on it in the very next wave; every other
 dependency is a chip only, because a line that skipped a wave would pass
 behind the cards between and read as an edge it is not. What a feature waits
-on from Shipped is met by definition and shown only as a chip. A roadmap with no
-``After`` column has declared no order between outlined features, so Ahead
-falls back to table order, one feature per row, and says so. A cycle cannot
+on from Shipped is met by definition and shown only as a chip. A cycle cannot
 hang the layout: a feature met again while its own wave is being worked out
 counts as wave 1 (``workflow check`` reports the cycle itself).
 
-The table, section and frontmatter parsers are the ``workflow`` skill's own,
-loaded from ``workflow_check.py`` by path, so anything the layout check
-accepts is read the same way here.
+The section and frontmatter parsers are the ``workflow`` skill's own, loaded
+from ``workflow_check.py`` by path, so anything the layout check accepts is
+read the same way here.
 
 The headline, summary and per-feature notes come from the caller. Everything
 printed from the repository or the arguments is HTML-escaped.
 
 Exit status is 0 when the page was written and 2 on a usage error: no
-``roadmap.md``, or a ``--target`` or ``--note`` naming a feature the page does
-not show. ``--target`` ends the page at that row of ``## Features``; rows
-after it in the table are left off, and the page says how many.
+``roadmap.md``, issues that cannot be read, or a ``--target`` or ``--note``
+naming a feature the page does not show. ``--target`` ends the page at that
+feature; features after it in issue order are left off, and the page says
+how many. ``--issues`` reads a ``plan_issues.py show --out`` snapshot instead
+of calling GitHub.
 
 Usage::
 
     python skills/progress/scripts/progress.py --out PATH [--root REPO]
         [--headline TEXT] [--summary TEXT] [--note SLUG=TEXT ...]
-        [--target SLUG] [--date YYYY-MM-DD] [--fragment]
+        [--target SLUG] [--date YYYY-MM-DD] [--fragment] [--issues FILE]
 """
 
 from __future__ import annotations
@@ -81,13 +85,13 @@ def _load_workflow_check():
 
 
 wc = _load_workflow_check()
+plan_issues = wc._load_plan_issues()
 
 IN_FLIGHT = ("planned", "building", "built")
 MET_STATUSES = ("built", "done")
 PROJECT_H1 = re.compile(r"^#\s+(?:Roadmap\s*[—–-]+\s*)?(.+?)\s*$", re.M)
 CHECKPOINT_HEADING = re.compile(r"^##\s+(.+?)\s*$")
 TOP_LEVEL_BOX = re.compile(r"^- \[([ xX])\]")
-ANY_BOX = re.compile(r"^\s*- \[([ xX])\]", re.M)
 SIGN_OFF = re.compile(r"Signed off by:\s*(.+)", re.I)
 CODE_SPAN = re.compile(r"`([^`]+)`")
 MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
@@ -121,7 +125,13 @@ class Feature:
     name: str
     status: str
     line: str
-    link: str | None = None
+    closed_chunks: set[str] = field(default_factory=set)
+    """Ids of this feature's chunk issues that are closed."""
+    issue: dict = field(default_factory=dict)
+    """The feature's entry in the plan snapshot."""
+    landing_status: str | None = None
+    """The status the issue will read once the chunks this checkout ticks
+    have merged; ``feature.md`` may hold it without disagreeing."""
     shipped: str | None = None
     after: list[str] = field(default_factory=list)
     folder_status: str | None = None
@@ -142,35 +152,27 @@ class Feature:
 class Page:
     project: str
     features: list[Feature]
-    ordered: bool = False
-    """True when ``## Features`` has an ``After`` column to lay waves out by."""
     target: str | None = None
     hidden: int = 0
-    """How many ``## Features`` rows after ``target`` the page leaves off."""
+    """How many features after ``target`` the page leaves off."""
 
 
-def _cell(row: dict[str, str], key: str, position: int) -> str:
-    """A cell by header name, falling back to its usual position."""
-    if key in row:
-        return row[key]
-    values = list(row.values())
-    return values[position] if len(values) > position else ""
-
-
-def _feature(row: dict[str, str], done: bool) -> Feature | None:
-    first = _cell(row, "feature", 0)
-    if not first:
-        return None
-    link_match = wc.ROW_LINK.match(first)
-    name = link_match.group(1) if link_match else first.strip("`")
+def _feature(issue: dict) -> Feature:
+    status = issue.get("status") or ""
+    slug = issue.get("slug") or f"#{issue.get('number')}"
     return Feature(
-        slug=wc.row_slug(first),
-        name=name,
-        status="done" if done else _cell(row, "status", 1),
-        shipped=_cell(row, "shipped", 1) if done else None,
-        line=_cell(row, "one line", 2),
-        link=link_match.group(2) if link_match else None,
-        after=[] if done else wc.after_entries(row.get("after", "")),
+        slug=slug,
+        name=slug,
+        status=status,
+        shipped=issue.get("shipped") if status == "done" else None,
+        line=issue.get("line") or "",
+        after=[] if status == "done" else list(issue.get("after", [])),
+        closed_chunks={
+            chunk.get("id")
+            for chunk in issue.get("chunks", [])
+            if chunk.get("state") == "closed"
+        },
+        issue=issue,
     )
 
 
@@ -236,26 +238,9 @@ def dependencies(value: str) -> list[Dependency]:
     return found
 
 
-def chunk_ticked(feature_text: str, number: str) -> bool:
-    """True when chunk ``number`` has task boxes and every one is ticked."""
-    body: list[str] = []
-    inside = False
-    for line in wc.sections(feature_text, 2).get("chunks", "").splitlines():
-        heading = wc.CHUNK_HEADING.match(line)
-        if heading:
-            inside = heading.group(1) == number
-            continue
-        if inside:
-            body.append(line)
-    boxes = ANY_BOX.findall("\n".join(body))
-    return bool(boxes) and all(box in "xX" for box in boxes)
-
-
 def _read_folder(root: Path, feature: Feature) -> None:
-    if feature.link is not None:
-        folder = root / feature.link
-        if folder.suffix.lower() == ".md":
-            folder = folder.parent
+    folder = root / "docs" / "features" / feature.slug
+    if folder.is_dir():
         feature_md = folder / "feature.md"
         if feature_md.is_file():
             text = feature_md.read_text(encoding="utf-8")
@@ -265,6 +250,7 @@ def _read_folder(root: Path, feature: Feature) -> None:
             except wc.MalformedFrontmatter:
                 meta = {}
             feature.folder_status = meta.get("status") or None
+            feature.landing_status = wc.status_after_ticked(feature.issue, text)
             feature.depends = dependencies(meta.get("depends-on", ""))
             test_section = wc.sections(text, 2).get("test checkpoint", "")
             feature.signed_off = sign_off(test_section)
@@ -274,9 +260,11 @@ def _read_folder(root: Path, feature: Feature) -> None:
             feature.checkpoints = checkpoints(manual_text)
             feature.signed_off = feature.signed_off or sign_off(manual_text)
     named = {dep.slug for dep in feature.depends}
-    feature.depends += [
-        Dependency(slug, slug, None) for slug in feature.after if slug not in named
-    ]
+    for entry in feature.after:
+        slug, _, chunk = entry.partition("/")
+        if slug not in named:
+            named.add(slug)
+            feature.depends.append(Dependency(entry, slug, chunk or None))
 
 
 def _resolve(features: list[Feature]) -> None:
@@ -289,36 +277,51 @@ def _resolve(features: list[Feature]) -> None:
             upstream = features[position]
             dep.upstream = position
             dep.met = upstream.kind in MET_STATUSES or bool(
-                dep.chunk and upstream.text and chunk_ticked(upstream.text, dep.chunk)
+                dep.chunk
+                and (
+                    dep.chunk in upstream.closed_chunks
+                    or (
+                        upstream.text
+                        and wc.chunk_boxes_ticked(upstream.text, dep.chunk)
+                    )
+                )
             )
 
 
 def build(
-    root: Path, target: str | None = None, notes: dict[str, str] | None = None
+    root: Path,
+    target: str | None = None,
+    notes: dict[str, str] | None = None,
+    plan: dict | None = None,
 ) -> Page:
-    """Read the project at ``root`` into a :class:`Page`."""
+    """Read the project at ``root`` into a :class:`Page`.
+
+    ``plan`` is a ``plan_issues.py`` snapshot; without one the issues are read
+    from GitHub.
+    """
     path = root / "roadmap.md"
     if not path.is_file():
         raise UsageError(f"{path}: not found; run this from a project's root")
-    text = path.read_text(encoding="utf-8")
-    heading = PROJECT_H1.search(text)
+    heading = PROJECT_H1.search(path.read_text(encoding="utf-8"))
     project = heading.group(1) if heading else root.resolve().name
-    parts = wc.sections(text, 2)
-    feature_rows = wc.table(parts.get("features", ""))
-    features = [
-        feature
-        for row in wc.table(parts.get("done", ""))
-        if (feature := _feature(row, done=True))
-    ] + [feature for row in feature_rows if (feature := _feature(row, done=False))]
+    if plan is None:
+        try:
+            plan = plan_issues.load(root)
+        except plan_issues.PlanError as error:
+            raise UsageError(f"the GitHub issues could not be read: {error}") from error
+    issues = [_feature(issue) for issue in plan.get("features", [])]
+    features = [f for f in issues if f.kind == "done"] + [
+        f for f in issues if f.kind != "done"
+    ]
     for feature in features:
         _read_folder(root, feature)
     _resolve(features)
 
-    page = Page(project, features, ordered=any("after" in row for row in feature_rows))
+    page = Page(project, features)
     if target is not None:
         slugs = [feature.slug for feature in features]
         if target not in slugs or features[slugs.index(target)].kind == "done":
-            raise UsageError(f"--target `{target}` is not a row in `## Features`")
+            raise UsageError(f"--target `{target}` is not a feature still ahead")
         page.features = features[: slugs.index(target) + 1]
         page.target = target
         page.hidden = len(features) - len(page.features)
@@ -338,8 +341,6 @@ def waves(page: Page) -> list[list[int]]:
     """Indices of the features ahead, grouped into waves (see the docstring)."""
     features = page.features
     ahead = [i for i, feature in enumerate(features) if feature.kind != "done"]
-    if not page.ordered:
-        return [[i] for i in ahead]
     level: dict[int, int] = {}
 
     def level_of(i: int, seen: frozenset[int]) -> int:
@@ -440,7 +441,10 @@ def _card(feature: Feature, position: int, focus: bool, target: bool) -> str:
         classes.append("target")
     done = feature.kind == "done"
     mismatch = ""
-    if feature.folder_status and feature.folder_status != feature.kind:
+    # The same allowance `workflow check` makes: on a chunk's own branch the
+    # file is one merge ahead of the issue.
+    agreed = (feature.kind, feature.landing_status)
+    if feature.folder_status and feature.folder_status not in agreed:
         mismatch = (
             '<span class="chip warn">feature.md says '
             f"<code>{html.escape(feature.folder_status)}</code></span>"
@@ -463,9 +467,7 @@ def _card(feature: Feature, position: int, focus: bool, target: bool) -> str:
     )
 
 
-def _wave_label(number: int, size: int, ordered: bool) -> str:
-    if not ordered:
-        return ""
+def _wave_label(number: int, size: int) -> str:
     lead = "Now" if number == 1 else f"Wave {number}"
     tail = f" &middot; {size} in parallel" if size > 1 else ""
     return f'<p class="wave-label">{lead}{tail}</p>'
@@ -495,7 +497,7 @@ def render(
         if dep.upstream in wave_of and wave_of[i] - wave_of[dep.upstream] == 1
     ]
     distance = ""
-    if page.ordered and grouped:
+    if grouped:
         unit = "wave" if len(grouped) == 1 else "waves"
         end = f"to {html.escape(features[-1].name)}" if page.target else "ahead"
         distance = f" &middot; {len(grouped)} {unit} {end}"
@@ -515,13 +517,6 @@ def render(
         )
     ahead_html = ""
     if grouped:
-        fallback = (
-            ""
-            if page.ordered
-            else '<p class="hint">roadmap.md has no <code>After</code> column, so '
-            "this is table order, not a dependency order. Add one to show what "
-            "can be built in parallel.</p>"
-        )
         legend = (
             '<p class="hint legend"><svg width="46" height="10" aria-hidden="true">'
             '<path class="link met" d="M2 5 H20"/>'
@@ -537,12 +532,11 @@ def render(
             noun = "feature" if page.hidden == 1 else "features"
             left_off = (
                 f'<p class="hint">{page.hidden} {noun} after '
-                f"{html.escape(features[-1].name)} in roadmap.md "
-                "not shown.</p>"
+                f"{html.escape(features[-1].name)} not shown.</p>"
             )
         rows = "".join(
             '<div class="wave">'
-            + _wave_label(number, len(wave), page.ordered)
+            + _wave_label(number, len(wave))
             + '<div class="wave-cards">'
             + "".join(
                 _card(features[i], i, i in focus, features[i].slug == page.target)
@@ -552,7 +546,7 @@ def render(
             for number, wave in enumerate(grouped, 1)
         )
         ahead_html = (
-            f'<section class="part"><h2>Ahead</h2>{fallback}{legend}'
+            f'<section class="part"><h2>Ahead</h2>{legend}'
             f'<div class="waves"><svg class="links" aria-hidden="true"></svg>'
             f"{rows}</div>{left_off}</section>"
         )
@@ -572,7 +566,7 @@ def render(
         f" &middot; {len(flight)} in flight{distance}</span></div>"
         f'<div class="segments" style="--n:{max(total, 1)}">{segments}</div>'
         f"</section>{shipped_html}{ahead_html}"
-        "<footer><span>From roadmap.md and docs/features/</span>"
+        "<footer><span>From the GitHub issues and docs/features/</span>"
         f"<span>{html.escape(generated)}</span></footer></main>\n"
         '<script type="application/json" id="progress-links">'
         f"{json.dumps(links)}</script>\n"
@@ -848,10 +842,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", metavar="SLUG")
     parser.add_argument("--date", default=date.today().isoformat())
     parser.add_argument("--fragment", action="store_true")
+    parser.add_argument("--issues", type=Path, help="a plan_issues.py snapshot")
     args = parser.parse_args(argv)
     try:
-        page = build(args.root, args.target, _notes(args.note))
-    except UsageError as error:
+        plan = plan_issues.load(args.root, args.issues) if args.issues else None
+        page = build(args.root, args.target, _notes(args.note), plan)
+    except (UsageError, plan_issues.PlanError) as error:
         print(f"progress: {error}", file=sys.stderr)
         return 2
     page_html = render(

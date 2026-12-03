@@ -1,0 +1,88 @@
+{
+ "repo": "example/demo-shop",
+ "features": [
+  {
+   "number": 1,
+   "slug": "demo-foundation",
+   "title": "Feature: demo-foundation",
+   "line": "The widget store and its server-side gate",
+   "status": "done",
+   "label": null,
+   "shipped": "v0.1.0",
+   "milestone": "demo-foundation",
+   "url": null,
+   "after": [],
+   "chunks": []
+  },
+  {
+   "number": 2,
+   "slug": "demo-widget",
+   "title": "Feature: demo-widget",
+   "line": "List widgets behind the demo gate",
+   "status": "planned",
+   "label": "planned",
+   "shipped": null,
+   "milestone": "demo-widget",
+   "url": null,
+   "after": [
+    "demo-foundation"
+   ],
+   "chunks": [
+    {
+     "number": 5,
+     "id": "1",
+     "title": "1 Demo list",
+     "state": "open",
+     "candidate": false
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "slug": "demo-export",
+   "title": "Feature: demo-export",
+   "line": "Export a widget list as CSV",
+   "status": "outlined",
+   "label": "outlined",
+   "shipped": null,
+   "milestone": "demo-export",
+   "url": null,
+   "after": [
+    "demo-widget"
+   ],
+   "chunks": []
+  },
+  {
+   "number": 4,
+   "slug": "demo-search",
+   "title": "Feature: demo-search",
+   "line": "Search widgets by name",
+   "status": "idea",
+   "label": "idea",
+   "shipped": null,
+   "milestone": null,
+   "url": null,
+   "after": [
+    "demo-foundation"
+   ],
+   "chunks": []
+  }
+ ],
+ "deferred": [
+  {
+   "number": 8,
+   "title": "Widget list is unsorted",
+   "parent": 2
+  }
+ ],
+ "backlog": [
+  {
+   "number": 6,
+   "title": "Pagination for very long widget lists"
+  },
+  {
+   "number": 7,
+   "title": "A second gate for per-owner visibility"
+  }
+ ]
+}
