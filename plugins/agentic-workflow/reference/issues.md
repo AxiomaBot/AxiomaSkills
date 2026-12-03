@@ -130,11 +130,15 @@ python3 $P status <slug> <status>      # idea, outlined, planned or done: swaps 
 python3 $P confirm <n> [<n> ...]       # drop `candidate` from chunk issues
 python3 $P link --parent <n> --child <m>
 python3 $P block --issue <n> --by <m>
+python3 $P unblock --issue <n> --by <m>    # remove a "blocked by" link
+python3 $P unlink --parent <n> --child <m> # detach a sub-issue
 ```
 
 `show` gives every feature with its status, its first body line, its
 `after` list (the slugs, or `<slug>/<chunk id>`, it is blocked by) and its
-chunk issues, plus the open deferred entries (with the issue each sits
+chunk issues, each open chunk with its own `after` list (a chunk id of the
+same feature, `<slug>/<chunk id>` of another, or `#<n>` for any other issue
+it waits on), plus the open deferred entries (with the issue each sits
 under) and the backlog. It does not carry bodies. For those, and for the
 few writes the script leaves out:
 
@@ -148,13 +152,9 @@ gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -f state=closed -f state_reaso
 gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -f state=closed -f state_reason=completed   # migration only: a chunk that had already landed
 ```
 
-Removing a "blocked by" link or a sub-issue link takes the other issue's
-database `id` (the `id` field of the issue, not its number):
-
-```bash
-gh api -X DELETE "repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by/<id of the blocker>"
-gh api -X DELETE "repos/{owner}/{repo}/issues/<parent>/sub_issue" -F sub_issue_id=<id of the child>
-```
+After creating or migrating chunk issues, read each chunk's `after` in
+`show` against the order the feature file gives: a link the plan does not
+have makes a chunk look blocked on the board, and nothing else reports it.
 
 If a call fails because GitHub cannot be reached or refuses the token, stop
 and say so. Never fall back to writing the plan into a file: a second index

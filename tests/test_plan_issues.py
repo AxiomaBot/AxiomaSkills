@@ -197,6 +197,34 @@ def test_an_answer_that_is_not_githubs_shape_is_one_line_not_a_traceback(
         pi.snapshot(repo)
 
 
+def test_an_open_chunk_lists_what_its_own_issue_is_blocked_by(repo: FakeRepo):
+    repo.issues[10] = _issue(10, "2.1 Later chunk", ["chunk"])
+    repo.subs[3] = [10]
+    # 1.2 waits on its sibling 1.1, a deferred entry and the base feature;
+    # 2.1 waits on a chunk of another feature.
+    repo.blocked[5] = [4, 6, 1]
+    repo.blocked[10] = [5]
+    _, shop, later = pi.snapshot(repo)["features"]
+    after = {chunk["id"]: chunk["after"] for chunk in shop["chunks"]}
+    # A closed chunk's links are history: not fetched, so empty.
+    assert after == {"1.1": [], "1.2": ["1.1", "#6", "base"]}
+    assert later["chunks"][0]["after"] == ["shop/1.2"]
+    assert all("_blocked" not in c for f in (shop, later) for c in f["chunks"])
+
+
+def test_unblock_and_unlink_take_issue_numbers_and_send_ids(repo: FakeRepo):
+    pi.unblock(repo, 3, 5)
+    pi.unlink(repo, 2, 6)
+    assert pi.main(["unblock", "--issue", "3", "--by", "2"], api=repo) == 0
+    assert pi.main(["unlink", "--parent", "2", "--child", "5"], api=repo) == 0
+    assert repo.writes == [
+        ("DELETE", "issues/3/dependencies/blocked_by/5000", None),
+        ("DELETE", "issues/2/sub_issue", {"sub_issue_id": 6000}),
+        ("DELETE", "issues/3/dependencies/blocked_by/2000", None),
+        ("DELETE", "issues/2/sub_issue", {"sub_issue_id": 5000}),
+    ]
+
+
 def test_a_dropped_feature_and_a_pull_request_are_left_out(repo: FakeRepo):
     assert [f["number"] for f in pi.snapshot(repo)["features"]] == [1, 2, 3]
 

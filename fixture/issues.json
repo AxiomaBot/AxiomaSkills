@@ -33,7 +33,8 @@
      "id": "1",
      "title": "1 Demo list",
      "state": "open",
-     "candidate": false
+     "candidate": false,
+     "after": []
     }
    ]
   },
