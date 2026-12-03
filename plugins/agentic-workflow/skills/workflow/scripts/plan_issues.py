@@ -33,7 +33,8 @@ session can reach; nothing here touches a GitHub Project.
                    "shipped": null, "milestone": "M1", "url": "...",
                    "after": ["foundations", "billing/2"],
                    "chunks": [{"number": 39, "id": "1.0a", "title": "1.0a CI",
-                               "state": "open", "candidate": true}]}],
+                               "state": "open", "candidate": true,
+                               "after": ["1.0", "billing/2", "#53"]}]}],
      "deferred": [{"number": 49, "title": "...", "parent": 42}],
      "backlog": [{"number": 64, "title": "..."}]}
 
@@ -42,7 +43,12 @@ stands (None on a closed feature) and ``status`` is what it reads as once the
 chunk issues are counted. ``shipped`` is what a done feature's
 body gives on a ``**Shipped:** <tag or date>`` line, else the date its issue
 was closed. An ``after`` entry is a feature's slug,
-or ``<slug>/<chunk id>`` when the link points at one chunk of it.
+or ``<slug>/<chunk id>`` when the link points at one chunk of it. A chunk's
+own ``after`` lists what its issue is blocked by: a bare chunk id for a chunk
+of the same feature, ``<slug>/<chunk id>`` or a slug for another feature's,
+and ``#<n>`` for any other issue (a deferred entry it waits on). It is read
+for open chunks only; a closed chunk's links are history and come back
+empty.
 ``workflow_check.py`` and ``progress.py`` take the same snapshot from
 ``--issues FILE`` instead of calling GitHub, which is how they are tested.
 
@@ -56,6 +62,8 @@ Usage::
     plan_issues.py status <feature slug> idea|outlined|planned|done
     plan_issues.py link --parent N --child M
     plan_issues.py block --issue N --by M
+    plan_issues.py unblock --issue N --by M
+    plan_issues.py unlink --parent N --child M
     plan_issues.py confirm N [N ...]
 
 All commands take ``--root REPO`` (default: the current directory); ``gh``
@@ -252,6 +260,11 @@ def _snapshot(api: Api) -> dict:
                 "title": sub["title"],
                 "state": sub["state"],
                 "candidate": "candidate" in _labels(sub),
+                "after": [],
+                "_blocked": sub["state"] == "open"
+                and (sub.get("issue_dependencies_summary") or {}).get(
+                    "total_blocked_by", 1
+                ),
             }
             for sub in _pages(api, f"issues/{issue['number']}/sub_issues")
             if "chunk" in _labels(sub) and sub.get("state_reason") != "not_planned"
@@ -293,6 +306,21 @@ def _snapshot(api: Api) -> dict:
                     continue
                 if entry and entry not in feature["after"]:
                     feature["after"].append(entry)
+        for chunk in feature["chunks"]:
+            if chunk.pop("_blocked"):
+                path = f"issues/{chunk['number']}/dependencies/blocked_by"
+                for blocker in _pages(api, path):
+                    number = blocker["number"]
+                    if number in by_number:
+                        entry = by_number[number]
+                    elif number in chunk_owner:
+                        slug, theirs = chunk_owner[number]
+                        own = slug == feature["slug"]
+                        entry = theirs if own else f"{slug}/{theirs}"
+                    else:
+                        entry = f"#{number}"
+                    if entry and entry not in chunk["after"]:
+                        chunk["after"].append(entry)
     return {
         "repo": repo.get("full_name"),
         "features": features,
@@ -356,6 +384,18 @@ def block(api: Api, issue: int, by: int) -> None:
     """Record that ``issue`` is blocked by ``by`` (both issue numbers)."""
     by_id = api("GET", f"issues/{by}")["id"]
     api("POST", f"issues/{issue}/dependencies/blocked_by", {"issue_id": by_id})
+
+
+def unblock(api: Api, issue: int, by: int) -> None:
+    """Remove the link that says ``issue`` is blocked by ``by``."""
+    by_id = api("GET", f"issues/{by}")["id"]
+    api("DELETE", f"issues/{issue}/dependencies/blocked_by/{by_id}")
+
+
+def unlink(api: Api, parent: int, child: int) -> None:
+    """Stop ``child`` being a sub-issue of ``parent`` (both issue numbers)."""
+    child_id = api("GET", f"issues/{child}")["id"]
+    api("DELETE", f"issues/{parent}/sub_issue", {"sub_issue_id": child_id})
 
 
 def create(
@@ -484,6 +524,12 @@ def main(argv: list[str] | None = None, api: Api | None = None) -> int:
     block_cmd = commands.add_parser("block", help="add a blocked-by link")
     block_cmd.add_argument("--issue", required=True, type=int)
     block_cmd.add_argument("--by", required=True, type=int)
+    unblock_cmd = commands.add_parser("unblock", help="remove a blocked-by link")
+    unblock_cmd.add_argument("--issue", required=True, type=int)
+    unblock_cmd.add_argument("--by", required=True, type=int)
+    unlink_cmd = commands.add_parser("unlink", help="detach a sub-issue")
+    unlink_cmd.add_argument("--parent", required=True, type=int)
+    unlink_cmd.add_argument("--child", required=True, type=int)
     confirm_cmd = commands.add_parser("confirm", help="drop `candidate` from chunks")
     confirm_cmd.add_argument("numbers", type=int, nargs="+")
     args = parser.parse_args(argv)
@@ -521,6 +567,10 @@ def main(argv: list[str] | None = None, api: Api | None = None) -> int:
             link(api, args.parent, args.child)
         elif args.command == "block":
             block(api, args.issue, args.by)
+        elif args.command == "unblock":
+            unblock(api, args.issue, args.by)
+        elif args.command == "unlink":
+            unlink(api, args.parent, args.child)
         elif args.command == "confirm":
             confirm(api, args.numbers)
     except PlanError as error:
