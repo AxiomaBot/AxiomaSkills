@@ -255,8 +255,11 @@ def snapshot(api: Api) -> dict:
                 "url": issue.get("html_url"),
                 "after": [],
                 "chunks": chunks,
+                # `total_blocked_by` counts closed blockers too; `blocked_by`
+                # only the open ones, and a link to a finished feature is
+                # still a link. Without the summary, ask.
                 "_blocked": (issue.get("issue_dependencies_summary") or {}).get(
-                    "blocked_by", 1
+                    "total_blocked_by", 1
                 ),
             }
         )
@@ -384,10 +387,17 @@ def create(
         if inherited:
             payload["milestone"] = inherited["number"]
     issue = api("POST", "issues", payload)
-    if parent is not None:
-        api("POST", f"issues/{parent}/sub_issues", {"sub_issue_id": issue["id"]})
-    for number in blocked_by:
-        block(api, issue["number"], number)
+    try:
+        if parent is not None:
+            api("POST", f"issues/{parent}/sub_issues", {"sub_issue_id": issue["id"]})
+        for number in blocked_by:
+            block(api, issue["number"], number)
+    except PlanError as error:
+        # The issue exists; creating it again would make a second one.
+        raise PlanError(
+            f"#{issue['number']} was created, but a link failed ({error}). "
+            "Finish it with `link` or `block`; do not create it again"
+        ) from error
     return issue["number"]
 
 

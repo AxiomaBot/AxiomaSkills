@@ -155,6 +155,34 @@ def test_the_snapshot_reads_features_chunks_and_links(repo: FakeRepo):
     assert plan["backlog"] == [{"number": 8, "title": "Pagination"}]
 
 
+def test_a_link_to_a_closed_blocker_is_still_read(repo: FakeRepo):
+    # GitHub's `blocked_by` counts open blockers only. Issue 2's one blocker,
+    # issue 1, is closed, so only `total_blocked_by` says there is a link.
+    repo.issues[2]["issue_dependencies_summary"] = {
+        "blocked_by": 0,
+        "total_blocked_by": 1,
+    }
+    repo.issues[3]["issue_dependencies_summary"] = {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+    }
+    _, shop, later = pi.snapshot(repo)["features"]
+    assert shop["after"] == ["base"]
+    # With no link at all, the links are not fetched.
+    assert later["after"] == []
+
+
+def test_a_failed_link_names_the_issue_that_was_created(repo: FakeRepo):
+    def failing(method, path, payload=None):
+        if method == "POST" and path.endswith("/sub_issues"):
+            raise pi.PlanError("POST sub_issues: HTTP 500")
+        return repo(method, path, payload)
+
+    with pytest.raises(pi.PlanError, match=r"#10 was created.*do not create it"):
+        pi.create(failing, "chunk", "1.3 Pay", "body", parent=2)
+    assert [w[:2] for w in repo.writes if w[1] == "issues"] == [("POST", "issues")]
+
+
 def test_a_dropped_feature_and_a_pull_request_are_left_out(repo: FakeRepo):
     assert [f["number"] for f in pi.snapshot(repo)["features"]] == [1, 2, 3]
 

@@ -555,7 +555,7 @@ def render(
         f" &middot; {len(flight)} in flight{distance}</span></div>"
         f'<div class="segments" style="--n:{max(total, 1)}">{segments}</div>'
         f"</section>{shipped_html}{ahead_html}"
-        "<footer><span>From roadmap.md and docs/features/</span>"
+        "<footer><span>From the GitHub issues and docs/features/</span>"
         f"<span>{html.escape(generated)}</span></footer></main>\n"
         '<script type="application/json" id="progress-links">'
         f"{json.dumps(links)}</script>\n"
