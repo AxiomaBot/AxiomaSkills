@@ -14,6 +14,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -75,7 +76,7 @@ ROADMAP = """\
 Somewhere.
 """
 
-PLAN = {
+PLAN: dict[str, Any] = {
     "features": [
         {
             "number": 1,

@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # The actions every workflow here uses, and the ones in
+  # plugins/agentic-workflow/templates/pr-guards.yml are bumped by hand to
+  # match: Dependabot reads only .github/workflows/.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The pinned CI tools in requirements-ci.txt.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      ci-tools:
+        patterns: ["*"]

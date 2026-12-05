@@ -62,9 +62,14 @@ without a restart.
 Run the checks from **this** directory, never from inside a plugin:
 
 ```bash
+pip install -r requirements-ci.txt
 pytest -q
-ruff check . && ruff format --check .
+ruff check . && ruff format --check . && mypy
 ```
+
+CI also runs shellcheck and actionlint over the shell script and workflows the
+plugin ships, gitleaks over each PR's commits, and the version-bump check
+below. No CI job calls a model.
 
 ## Layout
 
@@ -101,4 +106,5 @@ plugin cache is keyed by version, not by commit, so without a bump every
 machine keeps serving the old content and `claude plugin update` reports there
 is nothing to do. With no pin, that version is the only signal a consumer's
 machine gets that anything changed, so a release without a bump silently does
-not ship.
+not ship. A PR into `main` that changes a file under `plugins/<name>/` without
+changing that plugin's `version` fails CI (`scripts/check_version_bump.py`).
