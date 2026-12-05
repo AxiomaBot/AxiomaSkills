@@ -58,4 +58,4 @@ Expose the stored widgets to a demo caller through `demo_list()`, gated by
 
 (none)
 
-Build model: sonnet — one module, no migration
+Build model: opus — the coding recommendation; it has invariants, so not mechanical

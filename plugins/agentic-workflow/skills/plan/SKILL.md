@@ -118,7 +118,11 @@ unstated is what the reviewers find, one round at a time.
 6. **Pick the models.** `Build model:` defaults to the coding recommendation
    (`CLAUDE.md` → Models). Raise it one when the spec pre-sets it, the chunk
    touches a shared/core service, a migration, or concurrency, or the
-   previous chunk in the same subsystem bounced in review. Add
+   previous chunk in the same subsystem bounced in review. Lower it to the
+   coding floor only when you can say why the chunk is mechanical — a
+   rename, bookkeeping, a generated file — and write that why on the line;
+   a chunk with a runtime surface or a non-empty Invariants section is not
+   mechanical. Add
    `Review model:` when the diff deserves both reviewers above their floors
    (the token path, authorisation, the release path).
 7. **Write the chunk file** to

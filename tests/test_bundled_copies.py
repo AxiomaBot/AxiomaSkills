@@ -33,7 +33,7 @@ PLUGIN = REPO / "plugins" / "agentic-workflow"
 MODELS_TEMPLATE = PLUGIN / "templates" / "models.md"
 
 # The one row distinctive enough to find a stray copy of the table by.
-TABLE_FINGERPRINT = "| security review | opus | opus |"
+TABLE_FINGERPRINT = "| security review | opus | fable |"
 
 # Where the tier table may legitimately appear: its single source, and the
 # fixture project, which holds it because `init` put it there.

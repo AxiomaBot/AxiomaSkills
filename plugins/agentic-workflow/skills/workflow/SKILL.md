@@ -124,8 +124,8 @@ Then, in order:
    `## Commands` (lint, format, test, one fenced block — this project's own,
    there is no template for it) and `## Models`, copied verbatim from
    `${CLAUDE_PLUGIN_ROOT}/templates/models.md`. Then tune the *Recommended*
-   column and the *Go one up when* triggers to the project — the floors are
-   the method, the recommendations are the project's to set.
+   and *Effort* columns and the *Go one up when* triggers to the project —
+   the floors are the method, the recommendations are the project's to set.
 
    That template is the **only** copy of the tier table anywhere in this
    plugin. Read it; never retype it from memory or from the README, which
