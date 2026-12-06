@@ -9,7 +9,32 @@ testpaths = ["tests"]
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+# B: likely bugs. SIM: simpler equivalents. RUF: ruff's own checks.
+# S: bandit's security checks, for the scripts that shell out to git and gh.
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S"]
+ignore = [
+    # S603 fires on every subprocess call, shell or not; the one that matters,
+    # shell=True (S602), stays on.
+    "S603",
+    # S607: the scripts run `git` and `gh` from PATH on purpose, so they work
+    # on any runner and any developer machine.
+    "S607",
+]
+# The roadmap H1 accepts an en dash as well as a hyphen and an em dash.
+allowed-confusables = ["–"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's assert is the point of a test.
+"tests/**" = ["S101"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.mypy]
+# Run one file at a time, as CI does (see .github/workflows/ci.yml): the
+# scripts are not a package, so two files of one basename cannot be checked
+# in one run.
+python_version = "3.12"
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true

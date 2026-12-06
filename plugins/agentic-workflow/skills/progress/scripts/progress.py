@@ -77,7 +77,8 @@ CHECK_SCRIPT = (
 
 def _load_workflow_check():
     spec = importlib.util.spec_from_file_location("_progress_wc", CHECK_SCRIPT)
-    assert spec and spec.loader
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {CHECK_SCRIPT}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
