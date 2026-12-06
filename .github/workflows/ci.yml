@@ -81,7 +81,16 @@ jobs:
 
       # Claude Code is pinned in .github/ci/package.json, with a lockfile, so
       # Dependabot bumps it. Node comes with the ubuntu-latest image.
-      - run: npm ci --prefix .github/ci --ignore-scripts
+      # Install scripts stay off, and only Claude Code's own postinstall then
+      # runs: it links the platform binary, already installed as an optional
+      # dependency, over the `claude` placeholder, and fetches nothing.
+      - name: Install the pinned Claude Code CLI
+        run: |
+          set -euo pipefail
+          npm ci --prefix .github/ci --ignore-scripts
+          cd .github/ci/node_modules/@anthropic-ai/claude-code
+          node install.cjs
+          ./bin/claude.exe --version
 
       # `claude plugin validate` reads the manifests, skills, agents and
       # commands and calls no model. It runs here with an empty home, no
