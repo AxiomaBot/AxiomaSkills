@@ -76,9 +76,11 @@ below. No CI job calls a model or needs a login.
 `tests/test_structure.py` reads the skill and agent files as text. It fails a
 skill, agent or command that is named but does not exist, a
 `${CLAUDE_PLUGIN_ROOT}/` path that does not resolve, a relative link or anchor
-that is broken, bad frontmatter, and a reworded review-report header. A name
-that is not this repo's to define goes in its `EXTERNAL_SKILLS` or
-`BUILTIN_COMMANDS`, with the reason.
+that is broken, bad frontmatter, and a reworded review-report header. It
+finds names only in the phrasings listed in its section 3, such as a
+plugin-qualified slash command or a backticked name followed by "skill"; a
+name written any other way is not seen. A name that is not this repo's to
+define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
 
 ## Layout
 
