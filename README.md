@@ -73,13 +73,21 @@ plugin ships, `claude plugin validate --strict` over each plugin and the
 marketplace, gitleaks over each PR's commits, and the version-bump check
 below. No CI job calls a model or needs a login.
 
+`tests/test_structure.py` reads the skill and agent files as text. It fails a
+skill, agent or command that is named but does not exist, a
+`${CLAUDE_PLUGIN_ROOT}/` path that does not resolve, a relative link or anchor
+that is broken, bad frontmatter, and a reworded review-report header. A name
+that is not this repo's to define goes in its `EXTERNAL_SKILLS` or
+`BUILTIN_COMMANDS`, with the reason.
+
 ## Layout
 
 ```
 .claude-plugin/marketplace.json   the index — lists every ./plugins/<name>
 plugins/<name>/                   one plugin; everything here ships to consumers
   .claude-plugin/plugin.json      its own name, version and description
-tests/                            covers the bundled scripts and this layout
+tests/                            covers the bundled scripts, this layout, and the
+                                  skill and agent files (test_structure.py)
 fixture/                          a toy project for smoke-testing a skill change
 scripts/                          this repo's own CI guards, dogfooded
 ```
