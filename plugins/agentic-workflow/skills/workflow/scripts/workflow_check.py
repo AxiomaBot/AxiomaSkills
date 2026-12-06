@@ -15,7 +15,8 @@ What is checked, in order:
 * the sections the skills read -- ``AGENTS.md`` → Domain rules for code
   review, Release model, Weak spots; ``CLAUDE.md`` → Commands, Models;
 * the ``## Models`` table -- one row per tier, every floor and recommendation
-  a model named on the order line, no recommendation below its floor;
+  a model named on the order line, no recommendation below its floor, and an
+  ``Effort`` column whose every cell is a level in ``EFFORTS``;
 * ``roadmap.md`` -- a ``## Direction`` section, and no ``## Features``,
   ``## Done`` or ``## Backlog`` section: the work items are GitHub issues,
   and a second index in a file is one that drifts;
@@ -87,6 +88,12 @@ FOLDER_STATUSES = STATUSES[2:]
 
 TIERS = ("planning", "coding", "fix-review", "quality review", "security review")
 """The rows the ``## Models`` table must carry, one per skill tier."""
+
+MODEL_COLUMNS = ("Floor", "Recommended", "Effort")
+"""The ``## Models`` columns the skills read, found by header name."""
+
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+"""The reasoning-effort levels a skill may pass to a spawned agent."""
 
 WEAK_SPOT_CAP = 30
 WEAK_SPOT_COLUMNS = ("Class", "Tag", "What to check", "Added", "Last fired")
@@ -400,17 +407,42 @@ def check_models(root: Path, report: Report) -> None:
     if not order_match:
         report.fail("CLAUDE.md", "`## Models` has no `weakest first:` order line")
         return
-    order = [m.strip() for m in re.split(r"\s*<\s*", order_match.group(1)) if m.strip()]
+    # Each model is one word; the line may end in a period or run on into
+    # prose, so keep the first word of each `<`-separated part.
+    order = [
+        m.split()[0].rstrip(".,;:")
+        for m in re.split(r"\s*<\s*", order_match.group(1))
+        if m.strip()
+    ]
+    columns: dict[str, int] = {}
     rows = {}
     for line in models.splitlines():
+        if not line.strip().startswith("|"):
+            continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 3 and cells[0].lower() in TIERS:
-            rows[cells[0].lower()] = (cells[1].lower(), cells[2].lower())
+        if cells and cells[0].lower() == "tier" and not columns:
+            columns = {c.lower(): i for i, c in enumerate(cells)}
+            missing = [c for c in MODEL_COLUMNS if c.lower() not in columns]
+            for column in missing:
+                report.fail("CLAUDE.md", f"`## Models` table has no `{column}` column")
+            if missing:
+                return
+            continue
+        if columns and cells[0].lower() in TIERS:
+            rows[cells[0].lower()] = tuple(
+                cells[columns[c.lower()]].lower()
+                if columns[c.lower()] < len(cells)
+                else ""
+                for c in MODEL_COLUMNS
+            )
+    if not columns:
+        report.fail("CLAUDE.md", "`## Models` has no table with a `Tier` header")
+        return
     for tier in TIERS:
         if tier not in rows:
             report.fail("CLAUDE.md", f"`## Models` table has no `{tier}` row")
             continue
-        floor, recommended = rows[tier]
+        floor, recommended, effort = rows[tier]
         for label, model in (("floor", floor), ("recommended", recommended)):
             if model not in order:
                 report.fail(
@@ -424,6 +456,11 @@ def check_models(root: Path, report: Report) -> None:
         ):
             report.fail(
                 "CLAUDE.md", f"`{tier}` recommends `{recommended}` below its floor"
+            )
+        if effort not in EFFORTS:
+            report.fail(
+                "CLAUDE.md",
+                f"`{tier}` effort `{effort}` is not one of {', '.join(EFFORTS)}",
             )
 
 

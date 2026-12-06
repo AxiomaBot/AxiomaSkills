@@ -47,13 +47,13 @@ poetry run pytest
 
 Order, weakest first: haiku < sonnet < opus < fable (extend when one ships).
 
-| Tier | Floor | Recommended | Go one up when |
-|------|-------|-------------|----------------|
-| planning | opus | opus | — |
-| coding | sonnet | sonnet | — |
-| fix-review | sonnet | opus | — |
-| quality review | sonnet | sonnet | — |
-| security review | opus | opus | — |
+| Tier | Floor | Recommended | Effort | Go one up when |
+|------|-------|-------------|--------|----------------|
+| planning | opus | opus | high | — |
+| coding | sonnet | opus | medium | — |
+| fix-review | sonnet | opus | medium | — |
+| quality review | sonnet | opus | high | — |
+| security review | opus | fable | high | — |
 """
 
 AGENTS = """\
@@ -232,7 +232,9 @@ def test_claude_commands_section_is_required(project: Path):
 
 def test_every_tier_row_is_required(project: Path):
     _write(
-        project, "CLAUDE.md", MODELS.replace("| fix-review | sonnet | opus | — |\n", "")
+        project,
+        "CLAUDE.md",
+        MODELS.replace("| fix-review | sonnet | opus | medium | — |\n", ""),
     )
     assert "CLAUDE.md: `## Models` table has no `fix-review` row" in _findings(project)
 
@@ -257,6 +259,48 @@ def test_a_recommendation_below_its_floor_is_rejected(project: Path):
 
 
 # --- roadmap.md ----------------------------------------------------------------
+
+
+def test_a_table_without_an_effort_column_is_rejected(project: Path):
+    """A table from before 0.9.0: the skills would have no effort to pass."""
+    old_table = "\n".join(
+        "|".join(cell for k, cell in enumerate(line.split("|")) if k != 4)
+        if line.startswith("|")
+        else line
+        for line in MODELS.splitlines()
+    )
+    assert "Effort" not in old_table
+    _write(project, "CLAUDE.md", old_table + "\n")
+    findings = _findings(project)
+    assert "CLAUDE.md: `## Models` table has no `Effort` column" in findings
+    assert not any("is not on the order line" in f for f in findings)
+
+
+def test_an_effort_off_the_scale_is_rejected(project: Path):
+    _write(
+        project,
+        "CLAUDE.md",
+        MODELS.replace(
+            "| coding | sonnet | opus | medium |", "| coding | sonnet | opus | huge |"
+        ),
+    )
+    assert (
+        "CLAUDE.md: `coding` effort `huge` is not one of low, medium, high, xhigh, max"
+        in _findings(project)
+    )
+
+
+def test_the_columns_are_read_by_header_not_position(project: Path):
+    """Reordering the columns moves no value into the wrong check."""
+    reordered = "\n".join(
+        "|".join([cells[0], cells[1], cells[4], cells[2], cells[3], *cells[5:]])
+        if line.startswith("|") and len(cells := line.split("|")) >= 6
+        else line
+        for line in MODELS.splitlines()
+    )
+    assert "| Tier | Effort | Floor |" in reordered
+    _write(project, "CLAUDE.md", reordered + "\n")
+    assert not any("CLAUDE.md" in f for f in _findings(project))
 
 
 def test_roadmap_needs_a_direction_section(project: Path):

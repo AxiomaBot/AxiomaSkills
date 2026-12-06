@@ -522,7 +522,8 @@ Neither agent file pins a `model:`. Passing the model is `pr-review`'s job,
 from the tier table in your `CLAUDE.md`; if it cannot set the model
 explicitly it reports that instead of spawning on the session's model. A
 security review that quietly ran below its floor is the failure that rule
-exists to prevent.
+exists to prevent. When the recommended model is not available, the
+fallback is named on the `Reviewed by:` line.
 
 ---
 
@@ -634,8 +635,9 @@ project's `CLAUDE.md` under `## Models`. **That file is the single source for
 the tier table, and it is deliberately not reproduced here** — three hand-kept
 copies of it is exactly how a floor drifts from the method. Read it there.
 
-The **floors are the method**; the *Recommended* column and the *Go one up
-when* triggers are yours to tune once the table lands in your project.
+The **floors are the method**; the *Recommended* and *Effort* columns and the
+*Go one up when* triggers are yours to tune once the table lands in your
+project.
 
 > The tier *names* in that table's left column are also parsed by
 > `skills/workflow/scripts/workflow_check.py` (`TIERS`), and the repo's
@@ -657,6 +659,24 @@ Who picks, and where it is recorded:
 - **`pr-review --model <m>`** raises both reviewers for that run, if `<m>` is
   at or above each floor. A chunk file may request it with a
   `Review model: <model> — <why>` line, and `auto-chunk` passes it through.
+- **Effort travels with the model.** Every agent `auto-chunk` and
+  `pr-review` spawn — planner, builder, fixer, both reviewers — gets its
+  tier's *Effort* along with its model. An attended skill runs at whatever
+  effort your session has.
+- **A missing model falls back, visibly.** When the session cannot spawn
+  the model a tier wants, the skill runs on the next one down, never below
+  the floor, and says so — in a review, on the `Reviewed by:` line.
+
+### Upgrading to 0.9
+
+0.9.0 raises the recommendations (coding, fix-review and quality review to
+opus, security review to fable) and adds an *Effort* column, which `workflow
+check` now requires. `init` copied the table into your `CLAUDE.md` and never
+rewrites it, so edit your `## Models` section by hand: add the *Effort*
+column and the two paragraphs under the table from
+[`templates/models.md`](templates/models.md), and take the new
+recommendations where you have not tuned your own. Do not re-run `workflow
+init` for it.
 
 ---
 

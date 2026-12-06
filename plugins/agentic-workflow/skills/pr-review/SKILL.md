@@ -7,15 +7,19 @@ argument-hint: "[PR number — omit to resolve the open PR for this branch] [--m
 
 **Tier:** coding (floor sonnet) — stop if this session is below it, and never
 switch the session down. Spawn the quality reviewer on the quality-review
-tier's model and the security reviewer on the security-review tier's
-(`CLAUDE.md` → "Models": sonnet and opus). `--model <m>` raises **both** for
-this run if `<m>` is at or above each floor; a chunk file may ask for it with
-a `Review model:` line. The agent files carry no `model:` pin: the tier table
-in `CLAUDE.md` is the single source of truth for which model a review runs
-on. So **passing the model is this skill's job**: if you cannot set it
-explicitly, report that instead of spawning on the session's model — an
-unnoticed security review below the opus floor is the failure this line
-exists to prevent.
+tier's recommended model and effort, and the security reviewer on the
+security-review tier's (`CLAUDE.md` → "Models"). `--model <m>` raises **both**
+for this run if `<m>` is at or above each floor; a chunk file may ask for it
+with a `Review model:` line. The agent files carry no `model:` pin: the tier
+table in `CLAUDE.md` is the single source of truth for which model and effort
+a review runs on. So **passing them is this skill's job**: if you cannot set
+the model explicitly, report that instead of spawning on the session's model
+— an unnoticed security review below its floor is the failure this line
+exists to prevent. A model the session cannot spawn takes the table's
+**Fallback** rule: re-spawn one model down, never below the floor, and the
+`Reviewed by:` line names both (`opus (fallback: fable unavailable)`). That
+is a fallback, not a failed check, and it does not use up step 3's one
+re-spawn.
 
 The reviewer contracts are `agents/quality-reviewer.md` and
 `agents/security-reviewer.md` in this plugin. Don't restate their rules, and
@@ -83,7 +87,7 @@ directly under the H1:
 
 ```
 Reviewed head: <full head SHA>
-Reviewed by: <the model this reviewer ran on>
+Reviewed by: <the model this reviewer ran on, and any fallback>
 ```
 
 `# Code quality review` and `# Security review verdict` plus those lines are
@@ -120,6 +124,8 @@ A `[PROCESS ARTIFACT …]` line is not truncation and needs no follow-up.
 2. **Code quality**: blocking-issue count, or "review did not run", and the
    model it ran on.
 3. **Security**: PASS / FAIL / "review did not run", and the model it ran on.
+   Name any fallback in both, so a run below the recommendation is never
+   silent.
 4. Truncation: none, or what step 5 concluded.
 5. Next step: → the `fix-review` skill (it self-fetches both reports) when
    either report carries a blocking issue, a security FAIL, a `## Needs
