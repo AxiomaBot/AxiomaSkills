@@ -32,10 +32,10 @@ quote-style = "double"
 
 [tool.mypy]
 python_version = "3.12"
+# Not all of scripts/: scripts/check_committed_permission_grants.py is a
+# byte-identical copy of the template (tests/test_bundled_copies.py pins
+# that), and two files of one basename cannot both be checked in one run.
 files = ["plugins", "tests", "scripts/check_version_bump.py"]
-# scripts/check_committed_permission_grants.py is a byte-identical copy of the
-# template (tests/test_bundled_copies.py pins that), and two files of one
-# basename cannot both be checked in one run.
 check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true

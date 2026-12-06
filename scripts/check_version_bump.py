@@ -7,17 +7,25 @@ The plugin cache is keyed by `version`, not by commit. A change under
 content and `claude plugin update` reports nothing to do. The README calls that
 a release that "silently does not ship"; this is the check that makes it loud.
 
-It compares HEAD with the merge base of HEAD and BASE, so commits that landed on
-the base branch after the PR branched off are not counted against the PR.
+Which plugins changed is read from the merge base of HEAD and BASE, so commits
+that landed on the base branch after the PR branched off are not counted
+against the PR. Renames are listed as a deletion and an addition, so a file
+moved out of a plugin counts as a change to that plugin too.
 
-  * A plugin that does not exist at the merge base is new: its first version is
-    whatever it says, and passes.
-  * A plugin removed by the change has nothing left to bump, and passes.
-  * Otherwise the version must differ from the merge base's, and when both read
-    as MAJOR.MINOR.PATCH, it must be higher.
+Each changed plugin's version at HEAD is then held against two versions: the
+one at the merge base, and the one at the tip of BASE. The second is what
+catches two PRs that both bump 0.8.1 to 0.8.2: once the first merges, the
+second is still at 0.8.2, which is no longer a bump.
 
-IT FAILS CLOSED. A `plugin.json` it cannot read or that has no `version` is an
-error, never a pass.
+  * A plugin whose whole directory is gone at HEAD has nothing left to bump,
+    and passes.
+  * A plugin that has no `plugin.json` at either base is new: its first version
+    is whatever it says, and passes.
+  * Otherwise its version must differ from each base's, and when both read as
+    MAJOR.MINOR.PATCH, it must be higher.
+
+IT FAILS CLOSED. A `plugin.json` it cannot read, that has no `version`, or that
+is deleted while the rest of its plugin stays, is an error, never a pass.
 
 Usage: check_version_bump.py BASE_REF
 """
@@ -33,6 +41,10 @@ PLUGIN_PATH = re.compile(r"^plugins/([^/]+)/")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 
 
+class ManifestError(Exception):
+    """A plugin.json that exists but cannot be read as one."""
+
+
 def git(*args: str) -> str:
     return subprocess.run(
         ["git", *args], check=True, capture_output=True, text=True
@@ -43,51 +55,72 @@ def manifest_path(name: str) -> str:
     return f"plugins/{name}/.claude-plugin/plugin.json"
 
 
+def exists_at(rev: str, path: str) -> bool:
+    return bool(git("ls-tree", "--name-only", rev, "--", path).strip())
+
+
 def version_at(rev: str, name: str) -> str | None:
-    """The plugin's version at `rev`, or None if the plugin is absent there."""
+    """The plugin's version at `rev`, or None if it has no plugin.json there."""
     path = manifest_path(name)
-    listed = git("ls-tree", "--name-only", rev, "--", path).strip()
-    if not listed:
+    if not exists_at(rev, path):
         return None
     try:
         data = json.loads(git("show", f"{rev}:{path}"))
     except json.JSONDecodeError as exc:
-        raise SystemExit(f"error: {path} at {rev} is not valid JSON: {exc}") from exc
+        raise ManifestError(f"{path} at {rev} is not valid JSON: {exc}") from exc
     version = data.get("version") if isinstance(data, dict) else None
     if not isinstance(version, str) or not version:
-        raise SystemExit(f"error: {path} at {rev} has no string `version`")
+        raise ManifestError(f"{path} at {rev} has no string `version`")
     return version
 
 
-def changed_plugins(base: str) -> list[str]:
-    names = git("diff", "--name-only", "-z", f"{base}...HEAD").split("\0")
+def changed_plugins(merge_base: str) -> list[str]:
+    names = git("diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD").split(
+        "\0"
+    )
     return sorted({m.group(1) for n in names if (m := PLUGIN_PATH.match(n))})
+
+
+def semver(version: str) -> tuple[int, ...] | None:
+    match = SEMVER.match(version)
+    return tuple(map(int, match.groups())) if match else None
 
 
 def check(base: str) -> list[str]:
     merge_base = git("merge-base", base, "HEAD").strip()
+    tip = git("rev-parse", base).strip()
+    # Label each base for the messages; one entry when the PR is up to date.
+    bases = {merge_base: "where this branch left " + base}
+    if tip != merge_base:
+        bases[tip] = "on " + base + " now"
+
     failures = []
-    for name in changed_plugins(base):
+    for name in changed_plugins(merge_base):
+        path = manifest_path(name)
+        if not exists_at("HEAD", f"plugins/{name}"):
+            continue  # the whole plugin was removed
         head = version_at("HEAD", name)
+        old = {rev: version_at(rev, name) for rev in bases}
         if head is None:
-            continue  # removed, or never a plugin (no manifest at HEAD)
-        old = version_at(merge_base, name)
-        if old is None:
-            continue  # new plugin
-        if head == old:
-            failures.append(
-                f"{manifest_path(name)}: `{name}` changed but its version is "
-                f"still {old}; bump it or the change does not ship"
-            )
-            continue
-        new_parts, old_parts = SEMVER.match(head), SEMVER.match(old)
-        if new_parts and old_parts:
-            new_v = tuple(map(int, new_parts.groups()))
-            old_v = tuple(map(int, old_parts.groups()))
-            if new_v < old_v:
+            if any(v is not None for v in old.values()):
                 failures.append(
-                    f"{manifest_path(name)}: `{name}` version went down, "
-                    f"{old} -> {head}"
+                    f"{path}: deleted while the rest of `{name}` stays; a plugin "
+                    "without it does not load"
+                )
+            continue  # not a plugin at any of the three: nothing to bump
+        for rev, label in bases.items():
+            prior = old[rev]
+            if prior is None:
+                continue  # new as of this base
+            if head == prior:
+                failures.append(
+                    f"{path}: `{name}` changed but its version is {head}, the "
+                    f"same as {label}; bump it or the change does not ship"
+                )
+            elif (h := semver(head)) and (p := semver(prior)) and h < p:
+                failures.append(
+                    f"{path}: `{name}` version {head} is lower than {prior}, "
+                    f"the version {label}"
                 )
     return failures
 
@@ -98,6 +131,9 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         failures = check(argv[1])
+    except ManifestError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except subprocess.CalledProcessError as exc:
         print(f"error: git {' '.join(exc.cmd[1:])} failed:", file=sys.stderr)
         print(exc.stderr, file=sys.stderr)

@@ -7,6 +7,7 @@ plugins, branches off, makes a change, and runs the check against `main`.
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,8 @@ def repo(tmp_path: Path) -> Path:
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "test")
+    # Independent of the machine's global config, where signing may be on.
+    _git(tmp_path, "config", "commit.gpgsign", "false")
     _manifest(tmp_path, "alpha", "1.2.3")
     _write(tmp_path, "plugins/alpha/skills/a/SKILL.md", "a\n")
     _manifest(tmp_path, "beta", "0.1.0")
@@ -59,7 +62,7 @@ def repo(tmp_path: Path) -> Path:
 
 def _run(repo: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["python3", str(CHECK), "main"], cwd=repo, capture_output=True, text=True
+        [sys.executable, str(CHECK), "main"], cwd=repo, capture_output=True, text=True
     )
 
 
@@ -74,7 +77,7 @@ def test_a_plugin_change_without_a_bump_fails_by_name(repo: Path):
     _commit(repo, "edit alpha")
     result = _run(repo)
     assert result.returncode == 1
-    assert "`alpha` changed but its version is still 1.2.3" in result.stdout
+    assert "`alpha` changed but its version is 1.2.3" in result.stdout
     assert "beta" not in result.stdout
 
 
@@ -102,7 +105,7 @@ def test_a_version_that_goes_down_fails(repo: Path):
     _commit(repo, "edit alpha")
     result = _run(repo)
     assert result.returncode == 1
-    assert "version went down, 1.2.3 -> 1.2.2" in result.stdout
+    assert "`alpha` version 1.2.2 is lower than 1.2.3" in result.stdout
 
 
 def test_versions_compare_as_numbers_not_strings(repo: Path):
@@ -141,5 +144,89 @@ def test_a_manifest_without_a_version_fails_closed(repo: Path):
     _write(repo, "plugins/alpha/.claude-plugin/plugin.json", '{"name": "alpha"}')
     _commit(repo, "drop version")
     result = _run(repo)
-    assert result.returncode != 0
+    assert result.returncode == 2
     assert "has no string `version`" in result.stderr
+
+
+def _land_on_main(repo: Path, rel: str, text: str, version: str) -> None:
+    """Another PR merges into main after this branch left it."""
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, rel, text)
+    _manifest(repo, "alpha", version)
+    _commit(repo, "another PR")
+    _git(repo, "checkout", "-q", "feature")
+
+
+def test_a_bump_already_taken_on_main_fails(repo: Path):
+    """Two PRs both bump 1.2.3 to 1.2.4; the second must not pass once the
+    first has merged, or its change lands under a version already shipped."""
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.4")
+    _commit(repo, "edit alpha")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.2.4")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "its version is 1.2.4, the same as on main now" in result.stdout
+
+
+def test_a_bump_below_main_now_fails(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.4")
+    _commit(repo, "edit alpha")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.3.0")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "version 1.2.4 is lower than 1.3.0, the version on main now" in (
+        result.stdout
+    )
+
+
+def test_a_bump_past_main_now_passes(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.5")
+    _commit(repo, "edit alpha")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.2.4")
+    assert _run(repo).returncode == 0
+
+
+def test_moving_a_file_out_of_a_plugin_needs_that_plugins_bump(repo: Path):
+    (repo / "plugins/beta/agents").mkdir(parents=True, exist_ok=True)
+    _git(repo, "mv", "plugins/alpha/skills/a/SKILL.md", "plugins/beta/agents/a.md")
+    _manifest(repo, "beta", "0.2.0")
+    _commit(repo, "move a file from alpha to beta")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "`alpha` changed" in result.stdout
+    assert "`beta`" not in result.stdout
+
+
+def test_moving_a_file_out_of_plugins_needs_a_bump(repo: Path):
+    _git(repo, "mv", "plugins/alpha/skills/a/SKILL.md", "notes.md")
+    _commit(repo, "move a file out of alpha")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "`alpha` changed" in result.stdout
+
+
+def test_deleting_the_manifest_of_a_plugin_that_stays_fails(repo: Path):
+    (repo / "plugins/alpha/.claude-plugin/plugin.json").unlink()
+    _commit(repo, "drop alpha's manifest")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "deleted while the rest of `alpha` stays" in result.stdout
+
+
+def test_a_manifest_that_is_not_json_fails_closed(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "changed\n")
+    _write(repo, "plugins/alpha/.claude-plugin/plugin.json", "{not json")
+    _commit(repo, "break the manifest")
+    result = _run(repo)
+    assert result.returncode == 2
+    assert "is not valid JSON" in result.stderr
+
+
+def test_a_non_semver_version_passes_if_it_changes(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "changed\n")
+    _manifest(repo, "alpha", "2026.12-preview")
+    _commit(repo, "edit alpha")
+    assert _run(repo).returncode == 0

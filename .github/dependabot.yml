@@ -1,8 +1,10 @@
 version: 2
 updates:
-  # The actions every workflow here uses, and the ones in
+  # The actions this repo's own workflows use. Dependabot reads only
+  # .github/workflows/, so the same actions in
   # plugins/agentic-workflow/templates/pr-guards.yml are bumped by hand to
-  # match: Dependabot reads only .github/workflows/.
+  # match. So are the two tools no file here pins for it: gitleaks (an env
+  # var in the pr-guards workflows) and shellcheck (from the runner image).
   - package-ecosystem: github-actions
     directory: /
     schedule:

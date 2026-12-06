@@ -10,11 +10,19 @@ name: PR guards (secrets & version bump)
 # plugins/<name>/ without a bump in that plugin's plugin.json never reaches a
 # consumer (README → "Releasing"). Only on PRs into main: an integration
 # branch sets its versions once, when it lands.
+#
+# The bump check sees main as it was when the run started. A PR that passed
+# before another PR took the same version on main is caught only by a fresh
+# run, so make this check required with "Require branches to be up to date
+# before merging" in main's branch protection.
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `edited` is for a PR retargeted to main from another branch, which
+    # otherwise gets no run until its next push. The jobs skip every other
+    # edit (title, body), which changes nothing they check.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
@@ -27,7 +35,9 @@ jobs:
   secret-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
+    if: >-
+      github.event.pull_request.draft == false
+      && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - name: Checkout (full history for the PR range)
         uses: actions/checkout@v7
@@ -38,7 +48,8 @@ jobs:
       - name: Install gitleaks
         env:
           # Pinned, as in the template: a required check must not depend on
-          # the unauthenticated "latest release" API. Bump the two together.
+          # the unauthenticated "latest release" API. Dependabot cannot see a
+          # version in an env var, so bump it here and in the template by hand.
           GITLEAKS_VERSION: "8.30.1"
         run: |
           set -euo pipefail
@@ -58,7 +69,9 @@ jobs:
   version-bump:
     name: Plugin version bumped
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
+    if: >-
+      github.event.pull_request.draft == false
+      && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       # The PR head itself, not GitHub's merge commit, with enough history to
       # find the merge base with main.
@@ -68,7 +81,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The check is run from the base branch, not the PR head, so a PR
+      # cannot loosen the check that judges it. The one exception is the PR
+      # that first adds the script, before main has a copy: it runs its own,
+      # which a later PR cannot repeat because main's copy then exists.
       - name: Every changed plugin bumps its version
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: python3 scripts/check_version_bump.py "origin/${BASE_REF}"
+        run: |
+          set -euo pipefail
+          check="${RUNNER_TEMP}/check_version_bump.py"
+          if git cat-file -e "origin/${BASE_REF}:scripts/check_version_bump.py" 2>/dev/null; then
+            git show "origin/${BASE_REF}:scripts/check_version_bump.py" > "$check"
+          else
+            echo "::warning::origin/${BASE_REF} has no scripts/check_version_bump.py yet; running this PR's copy (expected only for the PR that adds it)."
+            cp scripts/check_version_bump.py "$check"
+          fi
+          python3 "$check" "origin/${BASE_REF}"
