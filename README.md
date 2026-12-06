@@ -64,7 +64,8 @@ Run the checks from **this** directory, never from inside a plugin:
 ```bash
 pip install -r requirements-ci.txt
 pytest -q
-ruff check . && ruff format --check . && mypy
+ruff check . && ruff format --check .
+git ls-files -z '*.py' | xargs -0 -n1 mypy
 ```
 
 CI also runs shellcheck and actionlint over the shell script and workflows the

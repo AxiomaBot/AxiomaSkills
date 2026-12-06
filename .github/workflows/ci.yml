@@ -40,9 +40,11 @@ jobs:
 
       - run: ruff format --check .
 
-      # The scripts are stdlib-only, so this needs no stubs. Which files it
-      # checks is set in pyproject.toml.
-      - run: mypy
+      # The scripts are stdlib-only, so this needs no stubs. One file per
+      # run: the scripts are run by path, not imported as a package, so two
+      # with one basename (the permission guard and its template, already)
+      # would otherwise clash as one module name.
+      - run: git ls-files -z '*.py' | xargs -0 -n1 mypy
 
   lint-shell-and-workflows:
     name: Shell and workflow lint

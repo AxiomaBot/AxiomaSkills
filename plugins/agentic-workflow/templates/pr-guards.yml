@@ -60,10 +60,14 @@ jobs:
           # unauthenticated "latest release" API (rate limits / upstream
           # changes could fail unrelated PRs). Bump deliberately.
           GITLEAKS_VERSION: "8.30.1"
+          # sha256 of gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz, from the
+          # release's checksums file. Change it with the version.
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
         run: |
           set -euo pipefail
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | tar -xzf - gitleaks
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
           sudo install gitleaks /usr/local/bin/gitleaks
           gitleaks version
 
@@ -130,9 +134,11 @@ jobs:
         run: |
           set -euo pipefail
           info="$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft)"
-          echo "head_sha=$(jq -r '.headRefOid' <<<"$info")" >> "$GITHUB_OUTPUT"
-          echo "is_draft=$(jq -r '.isDraft' <<<"$info")" >> "$GITHUB_OUTPUT"
-          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          {
+            echo "head_sha=$(jq -r '.headRefOid' <<<"$info")"
+            echo "is_draft=$(jq -r '.isDraft' <<<"$info")"
+            echo "pr_number=$PR_NUMBER"
+          } >> "$GITHUB_OUTPUT"
 
       # SECURITY: always check out the base branch here, never the PR's own
       # head. This job runs with `checks: write`, and on the `issue_comment`

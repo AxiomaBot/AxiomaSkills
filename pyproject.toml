@@ -31,11 +31,10 @@ allowed-confusables = ["–"]
 quote-style = "double"
 
 [tool.mypy]
+# Run one file at a time, as CI does (see .github/workflows/ci.yml): the
+# scripts are not a package, so two files of one basename cannot be checked
+# in one run.
 python_version = "3.12"
-# Not all of scripts/: scripts/check_committed_permission_grants.py is a
-# byte-identical copy of the template (tests/test_bundled_copies.py pins
-# that), and two files of one basename cannot both be checked in one run.
-files = ["plugins", "tests", "scripts/check_version_bump.py"]
 check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true

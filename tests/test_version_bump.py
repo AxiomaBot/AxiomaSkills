@@ -5,6 +5,7 @@ plugins, branches off, makes a change, and runs the check against `main`.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,12 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 CHECK = REPO / "scripts" / "check_version_bump.py"
 
+# Skipped without git on a developer's machine, but never in CI: there a
+# missing git must fail these tests, not leave the check with no coverage and
+# the run green (the same reason ci.yml insists on jq).
 pytestmark = pytest.mark.skipif(
-    not shutil.which("git"), reason="the check shells out to git"
+    not shutil.which("git") and not os.environ.get("CI"),
+    reason="the check shells out to git",
 )
 
 
@@ -229,4 +234,77 @@ def test_a_non_semver_version_passes_if_it_changes(repo: Path):
     _write(repo, "plugins/alpha/skills/a/SKILL.md", "changed\n")
     _manifest(repo, "alpha", "2026.12-preview")
     _commit(repo, "edit alpha")
+    assert _run(repo).returncode == 0
+
+
+def _run_args(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(CHECK), *args], cwd=repo, capture_output=True, text=True
+    )
+
+
+def test_no_base_ref_is_a_usage_error(repo: Path):
+    result = _run_args(repo)
+    assert result.returncode == 2
+    assert "Usage: check_version_bump.py BASE_REF" in result.stderr
+
+
+def test_an_unknown_base_ref_is_an_error_not_a_pass(repo: Path):
+    result = _run_args(repo, "no-such-branch")
+    assert result.returncode == 2
+    assert "error: git" in result.stderr
+
+
+def test_a_manifest_that_is_not_utf8_fails_closed(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "changed\n")
+    (repo / "plugins/alpha/.claude-plugin/plugin.json").write_bytes(b"\xff\xfe{}")
+    _commit(repo, "break the manifest")
+    result = _run(repo)
+    assert result.returncode == 2
+    assert "is not UTF-8" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_a_branch_that_merged_main_in_is_judged_on_its_own_change(repo: Path):
+    """The normal "update branch" flow: main's change to alpha is not this
+    branch's, so only beta, which this branch changed, needs a bump."""
+    _write(repo, "plugins/beta/agents/b.md", "this PR\n")
+    _manifest(repo, "beta", "0.2.0")
+    _commit(repo, "edit beta")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.3.0")
+    _git(repo, "merge", "-q", "--no-edit", "main")
+    assert _run(repo).returncode == 0
+
+
+def test_a_merged_in_main_that_took_this_version_fails(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.4")
+    _commit(repo, "edit alpha")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.2.4")
+    _git(repo, "merge", "-q", "--no-edit", "main")
+    result = _run(repo)
+    assert result.returncode == 1
+    assert "its version is 1.2.4" in result.stdout
+
+
+def test_the_tip_clash_says_how_to_fix_it(repo: Path):
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.4")
+    _commit(repo, "edit alpha")
+    _land_on_main(repo, "plugins/alpha/skills/other/SKILL.md", "x\n", "1.2.4")
+    assert "merge main into this branch and bump past its version" in (
+        _run(repo).stdout
+    )
+
+
+def test_a_plugin_removed_on_main_is_held_only_to_the_merge_base(repo: Path):
+    """alpha has a manifest where this branch left main, and none on main now.
+    Only the merge base has a version to compare with, and it is bumped."""
+    _write(repo, "plugins/alpha/skills/a/SKILL.md", "this PR\n")
+    _manifest(repo, "alpha", "1.2.4")
+    _commit(repo, "edit alpha")
+    _git(repo, "checkout", "-q", "main")
+    shutil.rmtree(repo / "plugins" / "alpha")
+    _commit(repo, "remove alpha on main")
+    _git(repo, "checkout", "-q", "feature")
     assert _run(repo).returncode == 0

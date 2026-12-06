@@ -64,8 +64,13 @@ def version_at(rev: str, name: str) -> str | None:
     path = manifest_path(name)
     if not exists_at(rev, path):
         return None
+    raw = subprocess.run(
+        ["git", "show", f"{rev}:{path}"], check=True, capture_output=True
+    ).stdout
     try:
-        data = json.loads(git("show", f"{rev}:{path}"))
+        data = json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ManifestError(f"{path} at {rev} is not UTF-8: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise ManifestError(f"{path} at {rev} is not valid JSON: {exc}") from exc
     version = data.get("version") if isinstance(data, dict) else None
@@ -91,8 +96,13 @@ def check(base: str) -> list[str]:
     tip = git("rev-parse", base).strip()
     # Label each base for the messages; one entry when the PR is up to date.
     bases = {merge_base: "where this branch left " + base}
+    # What to do when the clash is with the tip: this branch is behind, either
+    # because another PR took the version or because this branch was cut from
+    # one that has since merged.
+    hints = {merge_base: ""}
     if tip != merge_base:
         bases[tip] = "on " + base + " now"
+        hints[tip] = f"; merge {base} into this branch and bump past its version"
 
     failures = []
     for name in changed_plugins(merge_base):
@@ -115,12 +125,12 @@ def check(base: str) -> list[str]:
             if head == prior:
                 failures.append(
                     f"{path}: `{name}` changed but its version is {head}, the "
-                    f"same as {label}; bump it or the change does not ship"
+                    f"same as {label}; bump it or the change does not ship" + hints[rev]
                 )
             elif (h := semver(head)) and (p := semver(prior)) and h < p:
                 failures.append(
                     f"{path}: `{name}` version {head} is lower than {prior}, "
-                    f"the version {label}"
+                    f"the version {label}" + hints[rev]
                 )
     return failures
 

@@ -4,4 +4,4 @@
 actionlint-py==1.7.12.25
 mypy==2.3.1
 pytest==8.4.2
-ruff==0.15.22
+ruff==0.16.9

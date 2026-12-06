@@ -32,8 +32,12 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / "scripts" / "check_committed_permission_grants.py"
 
+# Skipped without git on a developer's machine, but never in CI: there a
+# missing git must fail these tests, not leave the check with no coverage and
+# the run green (the same reason ci.yml insists on jq).
 pytestmark = pytest.mark.skipif(
-    not shutil.which("git"), reason="the guard shells out to git"
+    not shutil.which("git") and not os.environ.get("CI"),
+    reason="the guard shells out to git",
 )
 
 S = ".claude/settings.json"
