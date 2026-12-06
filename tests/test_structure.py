@@ -1,0 +1,601 @@
+"""Structure checks on what the plugins ship: the skill and agent files.
+
+The skills and agents are the product, and they name each other in prose: "run
+the `plan` skill", `/agentic-workflow:pr-review`, "Spawn `quality-reviewer`",
+`${CLAUDE_PLUGIN_ROOT}/templates/models.md`. A broken name is silent at
+runtime: the model looks for the skill, finds none, and improvises. So every
+such name is checked here, and a rename that misses one of them fails by name.
+
+Deterministic, no model: these read the files as text. Whether a skill
+triggers on the right prompt is behaviour, and belongs to the local evals.
+
+Five checks:
+
+* every SKILL.md and agent file has frontmatter in the one-line `key: value`
+  form, with its required fields, a name that matches its directory or file,
+  and a description within the length limit;
+* every file a skill or agent names under the plugin root exists;
+* every skill, agent or slash command named in another file's text exists,
+  in the phrasings listed at section 3 (a name in some other phrasing is not
+  seen);
+* every relative Markdown link, and the heading its anchor names, resolves;
+* the report headers that `fix-review`, `retro` and the review-coverage job
+  read are pinned in one place.
+"""
+
+from __future__ import annotations
+
+import functools
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+PLUGINS = REPO / "plugins"
+
+# Claude Code's limits for a skill or agent: a name of lowercase letters,
+# digits and hyphens, and a description it truncates past this length.
+NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+NAME_MAX = 64
+DESCRIPTION_MAX = 1024
+
+
+# Patterns are git pathspecs, where `*` also matches `/`: `fixture/*.md` is
+# every Markdown file in the fixture, at any depth. (`fixture/**/*.md` would
+# miss `fixture/README.md`.)
+@functools.cache
+def _tracked(*patterns: str) -> list[Path]:
+    """Tracked files that exist: an untracked scratch file is nobody's
+    contract, and a file moved but not yet staged is no longer there."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--", *patterns],
+            cwd=REPO,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise RuntimeError(
+            "tests/test_structure.py lists the files to check with "
+            f"`git ls-files`, so it needs git and a checkout: {exc}"
+        ) from exc
+    paths = (REPO / p for p in out.split("\0") if p)
+    return sorted(p for p in paths if p.is_file())
+
+
+def _rel(path: Path) -> str:
+    return path.relative_to(REPO).as_posix()
+
+
+def _parts(path: Path) -> tuple[str, ...]:
+    return path.relative_to(REPO).parts
+
+
+# --- the inventory -------------------------------------------------------------
+
+
+@functools.cache
+def _plugin_names() -> frozenset[str]:
+    return frozenset(
+        p.parent.parent.name for p in _tracked("plugins/*/.claude-plugin/plugin.json")
+    )
+
+
+def _skill_files() -> list[Path]:
+    """Every plugin's skills, and this repo's own (`.claude/skills/`)."""
+    return [
+        p
+        for p in _tracked("plugins/*/skills/*/SKILL.md", ".claude/skills/*/SKILL.md")
+        if len(_parts(p)) == 4 or (len(_parts(p)) == 5 and _parts(p)[0] == "plugins")
+    ]
+
+
+def _agent_files() -> list[Path]:
+    # A git pathspec `*` also matches `/`, so keep only plugins/<p>/agents/<a>.md.
+    return [p for p in _tracked("plugins/*/agents/*.md") if len(_parts(p)) == 4]
+
+
+def _command_files() -> list[Path]:
+    return [p for p in _tracked("plugins/*/commands/*.md") if len(_parts(p)) == 4]
+
+
+@functools.cache
+def _invocable_by_plugin() -> dict[str, frozenset[str]]:
+    """What `/<plugin>:<name>` can call: a plugin's skills and commands.
+    This repo's own skills (`.claude/skills/`) are listed under ``""``."""
+    found: dict[str, set[str]] = {}
+    for path in _skill_files():
+        plugin = _parts(path)[1] if _parts(path)[0] == "plugins" else ""
+        found.setdefault(plugin, set()).add(path.parent.name)
+    for path in _command_files():
+        found.setdefault(_parts(path)[1], set()).add(path.stem)
+    return {k: frozenset(v) for k, v in found.items()}
+
+
+@functools.cache
+def _agents_by_plugin() -> dict[str, frozenset[str]]:
+    found: dict[str, set[str]] = {}
+    for path in _agent_files():
+        found.setdefault(_parts(path)[1], set()).add(path.stem)
+    return {k: frozenset(v) for k, v in found.items()}
+
+
+def _all_invocable() -> frozenset[str]:
+    return frozenset().union(*_invocable_by_plugin().values())
+
+
+def _all_agents() -> frozenset[str]:
+    return frozenset().union(*_agents_by_plugin().values())
+
+
+def _prose_files() -> list[Path]:
+    """Where skills, agents and commands are named: everything that ships,
+    this repo's own skills, the root README, and the fixture project, whose
+    instructions tell a person which skills to run against it."""
+    return [
+        *_tracked("plugins/*.md", ".claude/*.md", "fixture/*.md"),
+        REPO / "README.md",
+    ]
+
+
+def test_the_inventory_is_not_empty():
+    """Guards every other test here against passing on nothing."""
+    prose = {_rel(p) for p in _prose_files()}
+    assert {"fixture/README.md", "plugins/writer/README.md", "README.md"} <= prose
+    assert _skill_files()
+    assert _agent_files()
+    assert "agentic-workflow" in _plugin_names()
+    assert _invocable_by_plugin().get("agentic-workflow")
+
+
+# --- 1. frontmatter ------------------------------------------------------------
+
+
+@dataclass
+class Frontmatter:
+    fields: dict[str, str]
+    errors: list[str]
+
+
+FIELD_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:\s+(.*))?$")
+
+
+def _parse_frontmatter(text: str) -> Frontmatter:
+    """The YAML subset these files use: one ``key: value`` per line.
+
+    Stdlib only, so no YAML parser. Anything outside that subset is reported
+    rather than guessed at: a block scalar, a list, a nested map, a duplicate
+    key, an unbalanced quote, or an unquoted value holding `: ` (which YAML
+    rejects) or ` #` (which YAML cuts off as a comment).
+    """
+    lines = text.split("\n")
+    if not lines or lines[0].rstrip() != "---":
+        return Frontmatter({}, ["does not open with a `---` frontmatter line"])
+    try:
+        end = next(i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---")
+    except StopIteration:
+        return Frontmatter({}, ["frontmatter has no closing `---` line"])
+    fields: dict[str, str] = {}
+    errors: list[str] = []
+    for n, line in enumerate(lines[1:end], 2):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = FIELD_RE.match(line)
+        if not match:
+            errors.append(f"line {n} is not `key: value`: {line!r}")
+            continue
+        key, value = match.group(1), (match.group(2) or "").strip()
+        if key in fields:
+            errors.append(f"line {n}: `{key}` is given twice")
+        if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+            errors.append(f"line {n}: `{key}` is a block scalar; keep it on one line")
+            continue
+        if value[:1] in {'"', "'"}:
+            if len(value) < 2 or value[-1] != value[0]:
+                errors.append(f"line {n}: `{key}` opens a quote it does not close")
+                continue
+            value = value[1:-1]
+        elif ": " in value or " #" in value:
+            errors.append(
+                f"line {n}: `{key}` holds an unquoted `: ` or ` #`, which YAML "
+                "rejects or cuts off; quote the value"
+            )
+        fields[key] = value
+    return Frontmatter(fields, errors)
+
+
+def _check_name_and_description(fm: Frontmatter, expected_name: str) -> list[str]:
+    errors = list(fm.errors)
+    description = fm.fields.get("description", "")
+    if not description:
+        errors.append("no `description`")
+    elif len(description) > DESCRIPTION_MAX:
+        errors.append(
+            f"`description` is {len(description)} characters, over {DESCRIPTION_MAX}"
+        )
+    name = fm.fields.get("name")
+    if name is not None and name != expected_name:
+        errors.append(f"`name: {name}` does not match `{expected_name}`")
+    if not NAME_RE.match(expected_name) or len(expected_name) > NAME_MAX:
+        errors.append(
+            f"`{expected_name}` is not a valid name (lowercase letters, digits "
+            f"and single hyphens, at most {NAME_MAX} characters)"
+        )
+    return errors
+
+
+@pytest.mark.parametrize("path", _skill_files(), ids=_rel)
+def test_skill_frontmatter(path: Path):
+    """A skill's name is its directory; `name:` is optional but must agree."""
+    fm = _parse_frontmatter(path.read_text())
+    errors = _check_name_and_description(fm, path.parent.name)
+    assert not errors, f"{_rel(path)}: " + "; ".join(errors)
+
+
+@pytest.mark.parametrize("path", _agent_files(), ids=_rel)
+def test_agent_frontmatter(path: Path):
+    """An agent is addressed by `name:`, so it is required, and must be the
+    file's own name, or a search for the file finds the wrong agent."""
+    fm = _parse_frontmatter(path.read_text())
+    errors = _check_name_and_description(fm, path.stem)
+    if "name" not in fm.fields:
+        errors.append("no `name`")
+    assert not errors, f"{_rel(path)}: " + "; ".join(errors)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no frontmatter",
+        "---\nname: x\n",
+        "---\ndescription: >\n  folded\n---\n",
+        "---\nname: a\nname: b\n---\n",
+        "---\ndescription: a: b\n---\n",
+        "---\ndescription: a #b\n---\n",
+        '---\ndescription: "abc\n---\n',
+    ],
+)
+def test_the_frontmatter_parser_rejects_what_it_cannot_read(text: str):
+    assert _parse_frontmatter(text).errors
+
+
+def test_the_frontmatter_parser_reads_what_the_files_use():
+    ok = _parse_frontmatter(
+        '---\nname: a\ndescription: "b: c"\nargument-hint: <x> [y]\n---\nbody\n'
+    )
+    assert ok.errors == []
+    assert ok.fields == {"name": "a", "description": "b: c", "argument-hint": "<x> [y]"}
+
+
+# --- 2. files named under the plugin root --------------------------------------
+
+PLUGIN_ROOT_RE = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([A-Za-z0-9_./-]*)")
+
+# A backticked path inside a plugin's own files that starts with one of the
+# plugin's own top-level directories. `scripts/...` is not among them: in
+# these files it nearly always means the consuming project's scripts/.
+PLUGIN_RELATIVE_RE = re.compile(
+    r"`((?:skills|templates|reference|agents|commands)/[A-Za-z0-9_./-]+)`"
+)
+
+
+def _plugin_paths_named(path: Path) -> list[str]:
+    text = path.read_text()
+    found = PLUGIN_ROOT_RE.findall(text) + PLUGIN_RELATIVE_RE.findall(text)
+    return sorted({p.rstrip(".") for p in found if p})
+
+
+@pytest.mark.parametrize("path", _tracked("plugins/*.md"), ids=_rel)
+def test_every_file_named_under_the_plugin_root_exists(path: Path):
+    """`${CLAUDE_PLUGIN_ROOT}/x` and a backticked `templates/x` in a plugin's
+    files are paths in that plugin; a skill that runs one that moved fails at
+    the step that needs it, in someone else's project."""
+    plugin = PLUGINS / _parts(path)[1]
+    missing = [p for p in _plugin_paths_named(path) if not (plugin / p).exists()]
+    assert not missing, f"{_rel(path)} names files {plugin.name} lacks: {missing}"
+
+
+def test_the_plugin_path_scan_finds_the_paths_it_should():
+    """The scan has to see the forms the files actually use, or the test
+    above passes on nothing."""
+    pr_review = PLUGINS / "agentic-workflow" / "skills" / "pr-review" / "SKILL.md"
+    assert "skills/pr-review/scripts/review_context.py" in _plugin_paths_named(
+        pr_review
+    )
+
+
+# --- 3. skills, agents and commands named in text ------------------------------
+
+# Names that are not this repo's to define, with the reason. Each applies to
+# every phrasing: "the `verify` skill" and "`/verify`" alike. Anything else a
+# file names as a skill, agent or command must exist.
+EXTERNAL_INVOCABLE = {
+    "verify": "the consuming project's own skill, if it has one",
+    "code-review": "a harness skill Claude Code provides; this repo does not ship it",
+    "reload-plugins": "a Claude Code built-in command",
+}
+EXTERNAL_AGENTS = {
+    "general-purpose": "a Claude Code built-in agent",
+}
+
+# The phrasings recognised. A backticked name, or a list of them ("the
+# `roadmap`, `plan` and `handoff` skills"), before "skill(s)" or
+# "(sub)agent(s)", across a line break as prose wraps.
+_NAME = r"`[a-z0-9-]+`"
+_NAME_LIST = rf"{_NAME}(?:\s*,\s*{_NAME})*(?:,?\s+(?:and|or)\s+{_NAME})?"
+SKILL_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+skills?\b")
+AGENT_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+(?:sub)?agents?\b")
+# "Spawn `quality-reviewer` and `security-reviewer`".
+SPAWN_RE = re.compile(rf"\b[Ss]pawns?\s+({_NAME_LIST})")
+# `subagent_type: writer`, `subagent_type="plugin:writer"`.
+SUBAGENT_TYPE_RE = re.compile(
+    r"subagent_type\s*[:=]\s*[`\"']?([a-z0-9-]+(?::[a-z0-9-]+)?)"
+)
+# `/agentic-workflow:plan`. Outside backticks and code blocks a `/x:y` may be a
+# path (`/repo:docs`), so there an unknown x is let pass; inside, it is a
+# command, and an unknown plugin fails.
+QUALIFIED_RE = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)\b")
+# "`/plan`": the short form of a skill's slash command.
+SHORT_COMMAND_RE = re.compile(r"`/([a-z0-9-]+)(?:\s[^`]*)?`")
+CODE_RE = re.compile(r"^(```|~~~).*?^\1|`[^`\n]+`", re.M | re.S)
+
+
+def _names(group: str) -> list[str]:
+    return re.findall(r"`([a-z0-9-]+)`", group)
+
+
+def _unresolved(text: str) -> list[str]:
+    invocable_by_plugin = _invocable_by_plugin()
+    agents_by_plugin = _agents_by_plugin()
+    plugins = _plugin_names()
+    invocable = _all_invocable() | set(EXTERNAL_INVOCABLE)
+    agents = _all_agents() | set(EXTERNAL_AGENTS)
+    bad: list[str] = []
+
+    code = " ".join(m.group(0) for m in CODE_RE.finditer(text))
+    for source, strict in ((text, False), (code, True)):
+        for plugin, name in QUALIFIED_RE.findall(source):
+            if plugin not in plugins:
+                if strict:
+                    bad.append(f"command `/{plugin}:{name}` (no plugin `{plugin}`)")
+                continue
+            if name not in invocable_by_plugin.get(plugin, frozenset()):
+                bad.append(f"command `/{plugin}:{name}`")
+    for name in SHORT_COMMAND_RE.findall(text):
+        if name not in invocable:
+            bad.append(f"command `/{name}`")
+    for group in SKILL_PROSE_RE.findall(text):
+        # "an `agentic-workflow` skill" names the plugin, not a skill.
+        bad += [f"skill `{n}`" for n in _names(group) if n not in invocable | plugins]
+    for group in AGENT_PROSE_RE.findall(text) + SPAWN_RE.findall(text):
+        bad += [f"agent `{n}`" for n in _names(group) if n not in agents | plugins]
+    for ref in SUBAGENT_TYPE_RE.findall(text):
+        plugin, _, name = ref.rpartition(":")
+        known = agents_by_plugin.get(plugin, frozenset()) if plugin else agents
+        if name not in known:
+            bad.append(f"agent `{ref}`")
+    return sorted(set(bad))
+
+
+@pytest.mark.parametrize("path", _prose_files(), ids=_rel)
+def test_every_skill_agent_and_command_named_exists(path: Path):
+    unresolved = _unresolved(path.read_text())
+    assert not unresolved, (
+        f"{_rel(path)} names what no plugin defines: {unresolved}. Rename the "
+        "reference, or if it is not this repo's to define, list it in "
+        "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason."
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run the `planner` skill",
+        "the `planner`\n   skill's own check",
+        "the `roadmap`, `planner` and `handoff` skills",
+        "then `/agentic-workflow:planner 3`",
+        "then `/agentic-workflw:plan`",
+        "```\n/agentic-workflw:plan\n```",
+        "`/planner`",
+        "Spawn `quality-checker` and `security-reviewer`",
+        "the `ghost` subagent",
+        "subagent_type: agentic-workflow:ghost",
+        "subagent_type: writer:quality-reviewer",
+        "`/agentic-workflow:quality-reviewer`",
+    ],
+)
+def test_a_missing_name_is_caught(text: str):
+    """The done-when of issue #41: renaming a skill without updating what
+    names it fails. Each phrasing is checked against a name that does not
+    exist, or one in the wrong place."""
+    assert _unresolved(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run the `plan` skill",
+        "the `roadmap`, `plan` and `handoff` skills",
+        "`/agentic-workflow:plan <feature> <chunk>`",
+        "`git show origin/main:docs/features/x.md`",
+        "see /repo:path in prose",
+        "Spawn `quality-reviewer` and `security-reviewer`",
+        "the project's `verify` skill, or `/verify`",
+        "an `agentic-workflow` skill",
+        "pass a subagent_type of writer",
+        "subagent_type: agentic-workflow:quality-reviewer",
+    ],
+)
+def test_an_existing_name_passes(text: str):
+    assert not _unresolved(text), text
+
+
+# --- 4. relative links ---------------------------------------------------------
+
+LINK_RE = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+FENCE_RE = re.compile(r"^(```|~~~).*?^\1", re.M | re.S)
+HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.M)
+
+
+def _relative_links(text: str) -> list[str]:
+    """Every link that is not a URL, as written: a path, a path with an
+    anchor, or an anchor alone (``#x``, into the same file)."""
+    text = FENCE_RE.sub("", text)
+    links = []
+    for target in LINK_RE.findall(text):
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target):
+            continue  # a URL or mailto:
+        if "<" in target or "{" in target:
+            continue  # a placeholder in a template
+        links.append(target)
+    return links
+
+
+def _anchors(text: str) -> set[str]:
+    """The anchors GitHub gives a Markdown file's headings: lowercased,
+    punctuation other than hyphens and underscores dropped, each space a
+    hyphen, and a repeat suffixed `-1`, `-2`."""
+    seen: dict[str, int] = {}
+    anchors = set()
+    for heading in HEADING_RE.findall(FENCE_RE.sub("", text)):
+        heading = re.sub(r"`([^`]*)`", r"\1", heading)
+        heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+        slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        n = seen.get(slug, 0)
+        seen[slug] = n + 1
+        anchors.add(slug if n == 0 else f"{slug}-{n}")
+    return anchors
+
+
+def _broken_links(path: Path) -> list[str]:
+    broken = []
+    for target in _relative_links(path.read_text()):
+        file_part, _, anchor = target.partition("#")
+        dest = (path.parent / file_part) if file_part else path
+        if not dest.exists():
+            broken.append(target)
+        elif (
+            anchor and dest.suffix == ".md" and anchor not in _anchors(dest.read_text())
+        ):
+            broken.append(f"{target} (no such heading)")
+    return broken
+
+
+def _linked_files() -> list[Path]:
+    """Every tracked Markdown file but the templates a plugin copies into a
+    consuming project: their relative links resolve there, not here."""
+    return [
+        p
+        for p in _tracked("*.md")
+        if not (_parts(p)[0] == "plugins" and _parts(p)[2:3] == ("templates",))
+    ]
+
+
+@pytest.mark.parametrize("path", _linked_files(), ids=_rel)
+def test_relative_links_resolve(path: Path):
+    """The file, and for a link into Markdown, the heading its anchor names:
+    a renamed section breaks the link as surely as a moved file."""
+    broken = _broken_links(path)
+    assert not broken, f"{_rel(path)} has links that do not resolve: {broken}"
+
+
+def test_the_link_scan_skips_urls_and_code():
+    text = (
+        "[a](https://x.y) [b](#here) [c](docs/c.md) [d](../d.md#sec)\n"
+        "```\n[e](in/code.md)\n```\n[f](<slug>/x.md)\n"
+    )
+    assert _relative_links(text) == ["#here", "docs/c.md", "../d.md#sec"]
+
+
+def test_anchors_follow_githubs_rules():
+    text = (
+        "# Cloud sessions (claude.ai/code, the mobile app, Claude Desktop)\n"
+        "## There is no commit pin, and why that is acceptable\n"
+        "## The `plan` lives in [GitHub](https://github.com) issues\n"
+        "## Notes\n## Notes\n"
+        "```\n# not a heading\n```\n"
+    )
+    assert _anchors(text) == {
+        "cloud-sessions-claudeaicode-the-mobile-app-claude-desktop",
+        "there-is-no-commit-pin-and-why-that-is-acceptable",
+        "the-plan-lives-in-github-issues",
+        "notes",
+        "notes-1",
+    }
+
+
+# --- 5. the report headers -----------------------------------------------------
+
+AW = PLUGINS / "agentic-workflow"
+QUALITY_AGENT = AW / "agents" / "quality-reviewer.md"
+SECURITY_AGENT = AW / "agents" / "security-reviewer.md"
+PR_REVIEW = AW / "skills" / "pr-review" / "SKILL.md"
+FIX_REVIEW = AW / "skills" / "fix-review" / "SKILL.md"
+RETRO = AW / "skills" / "retro" / "SKILL.md"
+AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
+BUILD = AW / "skills" / "build" / "SKILL.md"
+COVERAGE = AW / "templates" / "check_review_coverage.sh"
+
+# The machine contract between the reviewers and what reads their reports
+# (pr-review/SKILL.md, "Post the reports"): each line, who writes it, and who
+# reads it. Changing a header in one place fails here, naming the others.
+REPORT_CONTRACT: list[tuple[str, list[Path], list[Path]]] = [
+    (
+        "# Code quality review",
+        [QUALITY_AGENT],
+        [PR_REVIEW, FIX_REVIEW, RETRO, COVERAGE],
+    ),
+    (
+        "# Security review verdict",
+        [SECURITY_AGENT],
+        [PR_REVIEW, FIX_REVIEW, RETRO, COVERAGE],
+    ),
+    ("Reviewed head:", [PR_REVIEW], [FIX_REVIEW, RETRO, COVERAGE]),
+    ("Verdict: PASS or FAIL", [SECURITY_AGENT], []),
+    ("## Blocking issues", [QUALITY_AGENT, SECURITY_AGENT], []),
+    (
+        "## Needs broader manual review",
+        [SECURITY_AGENT],
+        [PR_REVIEW, FIX_REVIEW, RETRO, AUTO_CHUNK, BUILD],
+    ),
+]
+
+
+def _flat(path: Path) -> str:
+    """The text with each run of whitespace one space: prose wraps, and a
+    reader may break a header across two lines."""
+    return " ".join(path.read_text().split())
+
+
+@pytest.mark.parametrize(
+    ("line", "writers", "readers"), REPORT_CONTRACT, ids=[c[0] for c in REPORT_CONTRACT]
+)
+def test_the_report_headers_agree(line: str, writers: list[Path], readers: list[Path]):
+    """Writers carry the line as a line of their output template (pr-review
+    inserts `Reviewed head:` under each reviewer's H1); readers name it in
+    their text. `fix-review`, `retro` and the coverage job match on these
+    exact strings, so a reworded header strands every reader."""
+    for writer in writers:
+        assert any(
+            row.strip().startswith(line) for row in writer.read_text().splitlines()
+        ), f"{_rel(writer)} no longer writes `{line}` as a line of its report"
+    missing = [_rel(r) for r in readers if line not in _flat(r)]
+    assert not missing, f"`{line}` is read by {missing}, which no longer name it"
+
+
+def test_each_report_opens_with_its_header_and_is_posted_verbatim():
+    """check_review_coverage.sh matches the header with `startswith`, so it
+    has to be the comment's first line. That holds only while each reviewer
+    is told to start its report with the H1, and pr-review posts it verbatim
+    with its own line inserted under the H1, not above it."""
+    for agent in (QUALITY_AGENT, SECURITY_AGENT):
+        assert "starting with the H1 line" in _flat(agent), _rel(agent)
+    assert "verbatim, with one line inserted directly under the H1" in _flat(PR_REVIEW)
+    script = COVERAGE.read_text()
+    for header in ("# Code quality review", "# Security review verdict"):
+        assert f'startswith("{header}")' in script
+    assert 'marker="Reviewed head: ${head_sha}"' in script

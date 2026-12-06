@@ -773,8 +773,12 @@ contract rather than to prose:
    third pins the guard script the repo runs from `scripts/` byte-for-byte
    against the copy `init` ships from this plugin's `templates/`, so editing
    one and not the other fails rather than silently handing consumers a
-   different guard. A fourth checks the `plugins/` layout itself. CI runs the
-   same thing on every PR.
+   different guard. A fourth checks the `plugins/` layout itself. A fifth,
+   `tests/test_structure.py`, reads the skill and agent files: their
+   frontmatter, the `${CLAUDE_PLUGIN_ROOT}/` paths they name, every skill,
+   agent or command they name, their links, and the review-report headers.
+   Rename a skill and it lists each file still using the old name. CI runs
+   the same thing on every PR.
 3. Run the skill you changed against `fixture/` in a session started with
    `claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow`. See
    [fixture/README.md](https://github.com/AxiomaBot/AxiomaSkills/blob/main/fixture/README.md).
