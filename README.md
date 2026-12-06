@@ -69,8 +69,9 @@ git ls-files -z '*.py' | xargs -0 -n1 mypy
 ```
 
 CI also runs shellcheck and actionlint over the shell script and workflows the
-plugin ships, gitleaks over each PR's commits, and the version-bump check
-below. No CI job calls a model.
+plugin ships, `claude plugin validate --strict` over each plugin and the
+marketplace, gitleaks over each PR's commits, and the version-bump check
+below. No CI job calls a model or needs a login.
 
 ## Layout
 

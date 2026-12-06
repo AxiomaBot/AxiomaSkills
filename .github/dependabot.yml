@@ -15,6 +15,12 @@ updates:
       actions:
         patterns: ["*"]
 
+  # The Claude Code CLI that the plugin-validate job runs.
+  - package-ecosystem: npm
+    directory: /.github/ci
+    schedule:
+      interval: monthly
+
   # The pinned CI tools in requirements-ci.txt.
   - package-ecosystem: pip
     directory: /
