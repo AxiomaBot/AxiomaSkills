@@ -1,0 +1,7 @@
+# The tools CI runs, pinned so a green run is reproducible, and kept in this
+# file rather than inline in the workflows so Dependabot can bump them.
+# The bundled scripts themselves are stdlib-only and need none of this.
+actionlint-py==1.7.12.25
+mypy==2.4.1
+pytest==9.2.0
+ruff==0.17.6

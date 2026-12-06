@@ -62,9 +62,25 @@ without a restart.
 Run the checks from **this** directory, never from inside a plugin:
 
 ```bash
+pip install -r requirements-ci.txt
 pytest -q
 ruff check . && ruff format --check .
+git ls-files -z '*.py' | xargs -0 -n1 mypy
 ```
+
+CI also runs shellcheck and actionlint over the shell script and workflows the
+plugin ships, `claude plugin validate --strict` over each plugin and the
+marketplace, gitleaks over each PR's commits, and the version-bump check
+below. No CI job calls a model or needs a login.
+
+`tests/test_structure.py` reads the skill and agent files as text. It fails a
+skill, agent or command that is named but does not exist, a
+`${CLAUDE_PLUGIN_ROOT}/` path that does not resolve, a relative link or anchor
+that is broken, bad frontmatter, and a reworded review-report header. It
+finds names only in the phrasings listed in its section 3, such as a
+plugin-qualified slash command or a backticked name followed by "skill"; a
+name written any other way is not seen. A name that is not this repo's to
+define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
 
 ## Layout
 
@@ -72,7 +88,8 @@ ruff check . && ruff format --check .
 .claude-plugin/marketplace.json   the index — lists every ./plugins/<name>
 plugins/<name>/                   one plugin; everything here ships to consumers
   .claude-plugin/plugin.json      its own name, version and description
-tests/                            covers the bundled scripts and this layout
+tests/                            covers the bundled scripts, this layout, and the
+                                  skill and agent files (test_structure.py)
 fixture/                          a toy project for smoke-testing a skill change
 scripts/                          this repo's own CI guards, dogfooded
 ```
@@ -101,4 +118,5 @@ plugin cache is keyed by version, not by commit, so without a bump every
 machine keeps serving the old content and `claude plugin update` reports there
 is nothing to do. With no pin, that version is the only signal a consumer's
 machine gets that anything changed, so a release without a bump silently does
-not ship.
+not ship. A PR into `main` that changes a file under `plugins/<name>/` without
+changing that plugin's `version` fails CI (`scripts/check_version_bump.py`).

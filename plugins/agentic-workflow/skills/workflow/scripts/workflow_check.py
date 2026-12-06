@@ -449,11 +449,14 @@ def check_models(root: Path, report: Report) -> None:
                     "CLAUDE.md",
                     f"`{tier}` {label} `{model}` is not on the order line",
                 )
-        if floor in order and recommended in order:
-            if order.index(recommended) < order.index(floor):
-                report.fail(
-                    "CLAUDE.md", f"`{tier}` recommends `{recommended}` below its floor"
-                )
+        if (
+            floor in order
+            and recommended in order
+            and order.index(recommended) < order.index(floor)
+        ):
+            report.fail(
+                "CLAUDE.md", f"`{tier}` recommends `{recommended}` below its floor"
+            )
         if effort not in EFFORTS:
             report.fail(
                 "CLAUDE.md",
@@ -470,7 +473,8 @@ def _load_plan_issues():
     spec = importlib.util.spec_from_file_location(
         name, Path(__file__).resolve().with_name("plan_issues.py")
     )
-    assert spec and spec.loader
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name} beside {__file__}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -502,7 +506,7 @@ def _cycle(graph: dict[str, list[str]]) -> list[str] | None:
         path.append(node)
         for nxt in graph.get(node, []):
             if state.get(nxt) == 1:
-                return path[path.index(nxt) :] + [nxt]
+                return [*path[path.index(nxt) :], nxt]
             if nxt not in state and (found := visit(nxt)):
                 return found
         path.pop()

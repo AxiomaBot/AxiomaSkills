@@ -1,0 +1,8 @@
+{
+  "name": "axioma-skills-ci",
+  "private": true,
+  "description": "Pins the Claude Code CLI that CI runs `claude plugin validate` with. Here rather than inline in a workflow so Dependabot can bump it.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.337"
+  }
+}

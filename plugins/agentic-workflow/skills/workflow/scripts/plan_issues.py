@@ -486,7 +486,7 @@ def set_status(api: Api, slug: str, status: str) -> int:
         payload = {"labels": labels, "state": "closed", "state_reason": "completed"}
     else:
         ensure_labels(api, [STATUS_PREFIX + status])
-        payload = {"labels": labels + [STATUS_PREFIX + status], "state": "open"}
+        payload = {"labels": [*labels, STATUS_PREFIX + status], "state": "open"}
     api("PATCH", f"issues/{issue['number']}", payload)
     return issue["number"]
 

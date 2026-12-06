@@ -228,3 +228,25 @@ def test_the_release_model_floor_rules_are_pinned_to_their_template():
     # alone would let it come back after the fixed bullets.
     for text in (template_body, fixture_text):
         assert "only gate before a release" not in text
+
+
+# This repo runs the gitleaks job it ships to consumers, from its own
+# workflow, so the parts that decide what is scanned with what are held equal.
+OWN_GUARDS = REPO / ".github" / "workflows" / "pr-guards.yml"
+SHIPPED_GUARDS = PLUGIN / "templates" / "pr-guards.yml"
+GITLEAKS_LINES = re.compile(
+    r"^\s*(GITLEAKS_VERSION:.*|GITLEAKS_SHA256:.*|curl .*gitleaks.*"
+    r"|echo .*sha256sum.*|gitleaks detect.*)$",
+    re.M,
+)
+
+
+def test_the_secret_scan_we_run_is_the_one_we_ship():
+    ours = [m.strip() for m in GITLEAKS_LINES.findall(OWN_GUARDS.read_text())]
+    shipped = [m.strip() for m in GITLEAKS_LINES.findall(SHIPPED_GUARDS.read_text())]
+    assert len(shipped) == 5, shipped
+    assert ours == shipped, (
+        "the gitleaks version, checksum, download or scan in "
+        ".github/workflows/pr-guards.yml has drifted from "
+        "templates/pr-guards.yml; change both together"
+    )

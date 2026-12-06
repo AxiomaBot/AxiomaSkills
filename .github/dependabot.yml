@@ -1,0 +1,31 @@
+version: 2
+updates:
+  # The actions this repo's own workflows use. Dependabot reads only
+  # .github/workflows/, so the same actions in
+  # plugins/agentic-workflow/templates/pr-guards.yml are bumped by hand to
+  # match. So are the two tools no file here pins for it: gitleaks (a version
+  # and checksum in both pr-guards workflows, which
+  # tests/test_bundled_copies.py holds equal) and shellcheck (from the
+  # runner image).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Claude Code CLI that the plugin-validate job runs.
+  - package-ecosystem: npm
+    directory: /.github/ci
+    schedule:
+      interval: monthly
+
+  # The pinned CI tools in requirements-ci.txt.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      ci-tools:
+        patterns: ["*"]

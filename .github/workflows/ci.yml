@@ -2,8 +2,11 @@ name: CI
 
 # The bundled scripts are what the `workflow`, `pr-review` and `progress` skills
 # actually execute inside every consuming project, so they are the one part of
-# this repo that can break someone else's build silently. They are stdlib-only,
-# so this needs no lockfile — just pytest and ruff.
+# this repo that can break someone else's build silently. They are stdlib-only;
+# the tools that check them are pinned in requirements-ci.txt.
+#
+# Deterministic and free: no job here calls a model. Whether a skill triggers
+# on the right prompt is behaviour, and belongs to the local evals.
 
 on:
   push:
@@ -27,15 +30,90 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - run: pip install ruff==0.15.22
+      - run: pip install -r requirements-ci.txt
 
       - run: ruff check .
 
       - run: ruff format --check .
+
+      # The scripts are stdlib-only, so this needs no stubs. One file per
+      # run: the scripts are run by path, not imported as a package, so two
+      # with one basename (the permission guard and its template, already)
+      # would otherwise clash as one module name.
+      - run: git ls-files -z '*.py' | xargs -0 -n1 mypy
+
+  lint-shell-and-workflows:
+    name: Shell and workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements-ci.txt
+
+      # shellcheck comes with the ubuntu-latest image, unpinned, so its
+      # version moves with the image rather than through Dependabot. The
+      # coverage script is copied into every consuming project by
+      # `workflow init`.
+      - run: shellcheck --version && shellcheck plugins/agentic-workflow/templates/check_review_coverage.sh
+
+      # Includes the pr-guards template, which every consuming project copies
+      # into its own .github/workflows/. actionlint runs shellcheck on each
+      # `run:` block as well.
+      - run: actionlint .github/workflows/*.yml plugins/agentic-workflow/templates/pr-guards.yml
+
+  validate-plugins:
+    name: Plugin validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Claude Code is pinned in .github/ci/package.json, with a lockfile, so
+      # Dependabot bumps it. Node comes with the ubuntu-latest image.
+      # Install scripts stay off, and only Claude Code's own postinstall then
+      # runs: it links the platform binary, already installed as an optional
+      # dependency, over the `claude` placeholder, and fetches nothing.
+      - name: Install the pinned Claude Code CLI
+        run: |
+          set -euo pipefail
+          npm ci --prefix .github/ci --ignore-scripts
+          cd .github/ci/node_modules/@anthropic-ai/claude-code
+          node install.cjs
+          ./bin/claude.exe --version
+
+      # `claude plugin validate` reads the manifests, skills, agents and
+      # commands and calls no model. It runs here with an empty home, no
+      # credentials and only PATH passed through, so it cannot log in or spend
+      # anything. --strict fails on its warnings too (a skill or agent with no
+      # frontmatter is only a warning without it). Not --profile directory:
+      # that adds the plugin-directory submission rules, such as a LICENSE,
+      # which only matter if a plugin is submitted there.
+      - name: Validate every plugin and the marketplace
+        run: |
+          set -euo pipefail
+          claude="$PWD/.github/ci/node_modules/.bin/claude"
+          home="$RUNNER_TEMP/empty-home"
+          mkdir -p "$home"
+          status=0
+          for target in plugins/*/ .; do
+            echo "::group::claude plugin validate --strict $target"
+            env -i PATH="$PATH" HOME="$home" \
+              DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+              "$claude" plugin validate --strict "$target" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   test:
     name: Tests
@@ -46,11 +124,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - run: pip install pytest==8.4.2
+      - run: pip install -r requirements-ci.txt
 
       - name: Ensure jq is available
         # tests/test_permission_grant_guard.py skips itself without jq, so a
