@@ -246,13 +246,26 @@ def test_no_claude_md_is_needed(project: Path):
 
 @pytest.mark.parametrize("title", ["Commands", "Models"])
 def test_a_section_left_in_claude_md_is_reported(project: Path, title: str):
-    """No skill reads it there, so a table tuned in `CLAUDE.md` is silently
-    ignored -- which is worse than a finding."""
+    """Never moved: no skill reads it there, so a table tuned in `CLAUDE.md`
+    is silently ignored -- which is worse than a finding."""
+    _write(project, "AGENTS.md", AGENTS.replace("## Commands", "## Tooling"))
     _write(project, "CLAUDE.md", f"@AGENTS.md\n\n## {title}\n\nold\n")
     assert (
         f"CLAUDE.md: `## {title}` is read from `AGENTS.md` now; move it there"
         in _findings(project)
     )
+
+
+@pytest.mark.parametrize("title", ["Commands", "Models"])
+def test_a_claude_md_heading_is_fine_once_agents_md_has_its_own(
+    project: Path, title: str
+):
+    """A `CLAUDE.md` listing its slash commands under `## Commands` is the
+    project's business once the real section lives in `AGENTS.md`."""
+    if title == "Models":
+        _write(project, "AGENTS.md", AGENTS + "\n" + MODELS)
+    _write(project, "CLAUDE.md", f"@AGENTS.md\n\n## {title}\n\n- `/deploy`\n")
+    assert _findings(project) == []
 
 
 # --- a project's own models table ----------------------------------------------
@@ -287,6 +300,14 @@ def test_a_models_section_with_no_table_is_reported(project: Path):
 def test_a_table_inside_a_code_fence_is_not_read(project: Path):
     fenced = "## Models\n\n```markdown\n" + MODELS.split("\n", 1)[1] + "```\n"
     assert NO_TABLE in _models(project, fenced)
+
+
+def test_backticked_tier_names_are_read(project: Path):
+    """Backticks around a cell are formatting, in the first column too."""
+    backticked = MODELS.replace("| planning |", "| `planning` |").replace(
+        "| security review |", "| `security review` |"
+    )
+    assert _models(project, backticked) == []
 
 
 def test_every_tier_row_is_required(project: Path):

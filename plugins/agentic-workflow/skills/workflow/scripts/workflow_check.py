@@ -16,7 +16,8 @@ What is checked, in order:
   review, Release model, Weak spots. ``## Commands`` and ``## Models`` are
   optional there: without them a skill finds the commands in the repo and
   uses the plugin's shipped ``reference/models.md``. A ``CLAUDE.md`` that
-  still holds either section is a finding, since no skill reads it there;
+  holds either section while ``AGENTS.md`` does not is a finding: it was
+  never moved, and no skill reads it there;
 * a project's own ``AGENTS.md`` → ``## Models``, when it has one -- a
   ``Tier`` table with one row per tier, every floor and recommendation a
   capability in ``CAPABILITIES``, no recommendation below its floor, and an
@@ -395,19 +396,24 @@ def check_fences(root: Path, report: Report) -> None:
 
 
 def check_sections(root: Path, report: Report) -> None:
+    agents: str | None = None
     path = root / "AGENTS.md"
     if path.exists():
-        text = read_text(path, "AGENTS.md", report)
-        if text is not None:
+        agents = read_text(path, "AGENTS.md", report)
+        if agents is not None:
             for title in AGENTS_SECTIONS:
-                if not has_section(text, 2, title):
+                if not has_section(agents, 2, title):
                     report.fail("AGENTS.md", f"missing section `## {title}`")
     path = root / "CLAUDE.md"
     if path.exists():
         text = read_text(path, "CLAUDE.md", report)
         if text is not None:
+            # Only a section that was never moved: once `AGENTS.md` has its
+            # own, a `CLAUDE.md` heading of the same name is the project's
+            # business (a list of slash commands, say), not a stale copy.
             for title in MOVED_FROM_CLAUDE:
-                if has_section(text, 2, title):
+                moved = agents is not None and has_section(agents, 2, title)
+                if has_section(text, 2, title) and not moved:
                     report.fail(
                         "CLAUDE.md",
                         f"`## {title}` is read from `AGENTS.md` now; move it there",
@@ -489,14 +495,15 @@ def _read_tiers(
         return {}
     rows: dict[str, tuple[str, str, str]] = {}
     for cells in table[1:]:
-        if cells[0].lower() in TIERS:
+        tier = cells[0].strip("`").lower()
+        if tier in TIERS:
             floor, recommended, effort = (
                 cells[columns[c.lower()]].strip("`").lower()
                 if columns[c.lower()] < len(cells)
                 else ""
                 for c in MODEL_COLUMNS
             )
-            rows[cells[0].lower()] = (floor, recommended, effort)
+            rows[tier] = (floor, recommended, effort)
     known = ", ".join(CAPABILITIES)
     for tier in TIERS:
         if tier not in rows:

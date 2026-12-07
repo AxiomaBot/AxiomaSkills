@@ -7,7 +7,9 @@ argument-hint: "[optional: paste a review report — omit to self-fetch both fro
 
 **Tier:** fix-review (floor standard, recommended strong — disagreeing with a
 reviewer on evidence needs judgment). Stop if this session is below the floor;
-never switch the session down.
+never switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
 **This skill is the only owner of a security-relevant finding on a PR.** It
 runs on a blocking verdict, and equally on a clean head that carries a

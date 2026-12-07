@@ -6,7 +6,9 @@ argument-hint: "[<target-feature>]"
 # Progress — the roadmap as a page
 
 **Tier:** coding (floor standard) — stop if this session is below it; never
-switch the session down.
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
 Draw where the project stands, from the GitHub issues and the files the
 other skills keep current. **This skill writes nothing**, to the project or

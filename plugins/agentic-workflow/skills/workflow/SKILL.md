@@ -6,7 +6,9 @@ argument-hint: init | check
 # Workflow — scaffold and verify the layout
 
 **Tier:** coding (floor standard) — stop if this session is below it; never
-switch the session down.
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
 The plan's work items are GitHub issues, and every other skill reads the
 rest of the layout by path and by heading: `roadmap.md` for the direction,

@@ -53,5 +53,9 @@ table wins.
 A project that wants its own puts a `## Models` section in its `AGENTS.md`,
 in the shape of this file, and every skill reads that one instead. It may
 hold the **Tier** table, the **Providers** table, or both; a table it leaves
-out comes from this file. With no `## Models` in `AGENTS.md`, this file is the
-table in effect. A project's `CLAUDE.md` is not read for it.
+out comes from this file. A table it keeps replaces this one whole: a
+Providers table without a harness's column maps nothing on that harness, so
+keep every column the project runs on, and a `—` copied from here stays a
+`—` when this file later fills that cell in. With no `## Models` in
+`AGENTS.md`, this file is the table in effect. A project's `CLAUDE.md` is not
+read for it.

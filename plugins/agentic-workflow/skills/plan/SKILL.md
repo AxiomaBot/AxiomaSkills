@@ -6,7 +6,9 @@ argument-hint: <feature> <chunk> [--auto]
 # Plan a chunk
 
 **Tier:** planning (floor strong) — stop if this session is below it; never
-switch the session down. Recommend one capability up when the chunk touches
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`. Recommend one capability up when the chunk touches
 auth, tokens, the data model or a migration; a recommendation, not a switch.
 
 Your job is to leave behind a chunk file the `build` skill can execute
