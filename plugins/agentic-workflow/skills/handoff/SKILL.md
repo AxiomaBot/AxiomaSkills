@@ -5,7 +5,7 @@ argument-hint: <feature> <chunk>
 
 # Hand off a chunk
 
-**Tier:** coding (floor sonnet) — stop if this session is below it; never
+**Tier:** coding (floor standard) — stop if this session is below it; never
 switch the session down.
 
 Runs once per chunk, after the build and **before the PR opens**, so the

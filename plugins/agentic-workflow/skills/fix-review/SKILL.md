@@ -5,7 +5,7 @@ argument-hint: "[optional: paste a review report — omit to self-fetch both fro
 
 # Address the PR reviews
 
-**Tier:** fix-review (floor sonnet, recommended opus — disagreeing with a
+**Tier:** fix-review (floor standard, recommended strong — disagreeing with a
 reviewer on evidence needs judgment). Stop if this session is below the floor;
 never switch the session down.
 
@@ -152,7 +152,8 @@ behind a green `review-coverage`, which only proves a comment exists.
    or escalating one drains it: post the result to the PR thread so the next
    round can see it was answered, and answer it once.
 6. **Verify**: run this project's lint, format and test commands
-   (`CLAUDE.md` → Commands). Not done until they pass.
+   (`AGENTS.md` → Commands; with none, the ones its manifest and CI file
+   run, named in the report). Not done until they pass.
 7. **Report** each blocking issue as fixed (what, where, swept siblings),
    disagreed (with evidence), or needing a manual step; the deferred issues
    you filed, by number; lint and test results. Do not commit unless asked.

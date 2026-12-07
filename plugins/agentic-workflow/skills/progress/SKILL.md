@@ -5,7 +5,7 @@ argument-hint: "[<target-feature>]"
 
 # Progress — the roadmap as a page
 
-**Tier:** coding (floor sonnet) — stop if this session is below it; never
+**Tier:** coding (floor standard) — stop if this session is below it; never
 switch the session down.
 
 Draw where the project stands, from the GitHub issues and the files the
@@ -72,7 +72,7 @@ has nothing that isn't in the issues or those files.
      records it (an ADR, a `manual_tests.md` result). A note is optional.
      Leave it out rather than pad it.
 
-3. **Render** with the project's own Python (see `CLAUDE.md` → Commands; the
+3. **Render** with the project's own Python (see `AGENTS.md` → Commands; the
    script is stdlib-only):
 
    ```bash

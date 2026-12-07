@@ -1,24 +1,24 @@
 ---
-description: Scaffold or migrate a project into the per-feature workflow layout (init), or verify it (check) — the layout, the AGENTS.md/CLAUDE.md sections, the model floors, and every depends-on entry
+description: Scaffold or migrate a project into the per-feature workflow layout (init), or verify it (check) — the layout, the AGENTS.md sections, a project's own model table, and every depends-on entry
 argument-hint: init | check
 ---
 
 # Workflow — scaffold and verify the layout
 
-**Tier:** coding (floor sonnet) — stop if this session is below it; never
+**Tier:** coding (floor standard) — stop if this session is below it; never
 switch the session down.
 
 The plan's work items are GitHub issues, and every other skill reads the
 rest of the layout by path and by heading: `roadmap.md` for the direction,
 `docs/features/<slug>/feature.md` for a feature, its `chunks/` for build
 contracts, `docs/weak-spots.md` for the recurring mistakes, and named
-sections of `AGENTS.md` and `CLAUDE.md`. The issue conventions are in
+sections of `AGENTS.md`. The issue conventions are in
 `${CLAUDE_PLUGIN_ROOT}/reference/issues.md`. `check` verifies the files and
 the issues against each other; `init` writes the skeleton `check` expects.
 
 ## `check`
 
-Run with the project's own Python (see `CLAUDE.md` → Commands — e.g.
+Run with the project's own Python (see `AGENTS.md` → Commands — e.g.
 `poetry run python`, `uv run python`, or plain `python3`; the script is
 stdlib-only):
 
@@ -120,19 +120,21 @@ Then, in order:
    GitHub Project they create themselves, with its "auto-add from
    repository" and "item closed" workflows switched on.
 2. Add the `AGENTS.md` sections from
-   `${CLAUDE_PLUGIN_ROOT}/templates/agents-sections.md` and, in `CLAUDE.md`,
-   `## Commands` (lint, format, test, one fenced block — this project's own,
-   there is no template for it) and `## Models`, copied verbatim from
-   `${CLAUDE_PLUGIN_ROOT}/templates/models.md`. Then tune the *Recommended*
-   and *Effort* columns and the *Go one up when* triggers to the project —
-   the floors are the method, the recommendations are the project's to set.
+   `${CLAUDE_PLUGIN_ROOT}/templates/agents-sections.md`, and a
+   `## Commands` section there too (lint, format, test, one fenced block —
+   this project's own, there is no template for it). Leave `## Models` out:
+   the plugin's `${CLAUDE_PLUGIN_ROOT}/reference/models.md` applies until the
+   project wants its own, and then the user copies that file in under
+   `## Models` and tunes the *Recommended* and *Effort* columns and the
+   *Go one up when* triggers — the floors are the method, the
+   recommendations are the project's to set. Never retype the table from
+   memory or from the README, which deliberately does not reproduce it.
 
-   That template is the **only** copy of the tier table anywhere in this
-   plugin. Read it; never retype it from memory or from the README, which
-   deliberately does not reproduce it. Changing a floor is an edit to that
-   one file, plus `TIERS` in this skill's own check script when a tier is
-   renamed. This plugin's own repo pins the two together in CI, so a missed
-   copy fails by name rather than drifting.
+   `AGENTS.md` is the file other harnesses read too. If the project has a
+   `CLAUDE.md` with no `@AGENTS.md` line, add one at its top so a Claude
+   Code session loads it; move any `## Commands` or `## Models` section it
+   still holds into `AGENTS.md`, since no skill reads them in `CLAUDE.md`
+   and `check` reports them there.
 
 3. Install the whole `pr-guards.yml` from
    `${CLAUDE_PLUGIN_ROOT}/templates/pr-guards.yml` to

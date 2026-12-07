@@ -110,7 +110,7 @@ gap, by substance: filing it twice is how a tracker stops being read.
 
 All through `gh api` and GitHub's REST API, which is what a cloud session can
 reach. Run them from the project's root with the project's own Python
-(`CLAUDE.md` → Commands); the script is standard library only. `gh` fills in
+(`AGENTS.md` → Commands); the script is standard library only. `gh` fills in
 `{owner}` and `{repo}` itself, so type those braces literally.
 
 ```bash

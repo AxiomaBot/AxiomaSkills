@@ -40,7 +40,7 @@ Expose the stored widgets to a demo caller through `demo_list()`, gated by
 - Automated: one check per invariant, the gate-off case written first. The
   gate-on round trip and the gate-off refusal are these checks, which is why
   neither is a manual item below.
-  The stub test command in `CLAUDE.md` → Commands always passes, so in this
+  The stub test command in `AGENTS.md` → Commands always passes, so in this
   fixture "the tests are green" proves the plumbing, not the code.
 - Verify: with the demo gate off and the store gate on, `demo_list()` returns
   an empty list.
@@ -58,4 +58,4 @@ Expose the stored widgets to a demo caller through `demo_list()`, gated by
 
 (none)
 
-Build model: opus — the coding recommendation; it has invariants, so not mechanical
+Build model: strong — the coding recommendation; it has invariants, so not mechanical

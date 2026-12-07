@@ -26,7 +26,7 @@ nowhere to write it: that step is tested against a real repository.
 
 Exit 0 and `workflow check: OK` is the expected result on a clean checkout.
 The script is standard library only, so any Python 3.10+ will run it; a
-consuming project prefixes it with whatever its own `CLAUDE.md` → Commands
+consuming project prefixes it with whatever its own `AGENTS.md` → Commands
 uses to run Python (`poetry run`, `uv run`, or nothing).
 
 **2. The skill you actually changed.** Open a Claude Code session with its

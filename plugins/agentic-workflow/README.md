@@ -8,7 +8,8 @@ work to each other through files in your repository.
 This README is the **operator's manual**. It describes what *you* do at each
 step and which skill to invoke. It is deliberately project-agnostic: every
 command your project actually runs — lint, format, test — comes from your own
-`CLAUDE.md` → `## Commands`, never from this plugin.
+`AGENTS.md` → `## Commands`, never from this plugin. With no such section, a
+skill takes them from your repo's manifest and CI file and says which it used.
 
 - The method itself lives in `skills/*/SKILL.md`. Those files are the
   contract; this README is how to drive them.
@@ -134,7 +135,7 @@ Three properties hold the whole thing together:
   `progress.py`) and the CI guard
   `check_committed_permission_grants.py`. Standard library only, nothing to
   install. A project with a managed environment prefixes the skills' scripts
-  the way its own `CLAUDE.md` → Commands does (`poetry run`, `uv run`, …);
+  the way its own `AGENTS.md` → Commands does (`poetry run`, `uv run`, …);
   the CI guard runs on the GitHub runner's `python3`.
 - `git`, and `gh` for the skills that open PRs, post review comments and
   read or write the plan's issues. Everything goes through `gh api` and
@@ -318,9 +319,10 @@ reach the repository's issues, because that is where the plan goes.
 What you end up with:
 
 ```
-CLAUDE.md                      # ## Commands + ## Models (+ your own content)
-AGENTS.md                      # ## Domain rules for code review,
+AGENTS.md                      # ## Commands, ## Domain rules for code review,
                                #   ## Release model, ## Weak spots
+                               #   (+ ## Models, only if you want your own)
+CLAUDE.md                      # @AGENTS.md (+ your own content)
 roadmap.md                     # the direction, and where the plan lives
 docs/
   features/<slug>/
@@ -481,7 +483,7 @@ switches your session down.
 
 | Skill | Tier | What it does | Writes |
 |-------|------|--------------|--------|
-| `workflow init\|check` | coding | Scaffold or migrate a project into the per-feature workflow layout (`init`), or verify it (`check`) — the layout, the `AGENTS.md`/`CLAUDE.md` sections, the model floors, and every `depends-on` entry | `init`: the skeleton above. `check`: nothing |
+| `workflow init\|check` | coding | Scaffold or migrate a project into the per-feature workflow layout (`init`), or verify it (`check`) — the layout, the `AGENTS.md` sections, a project's own model table, and every `depends-on` entry | `init`: the skeleton above. `check`: nothing |
 | `roadmap init\|detail\|refine` | planning | Plan-stage skill — create the roadmap, detail one feature into chunks with specs, or fold a change in as a diff. **Attended only.** | `roadmap.md`, `docs/features/<slug>/feature.md`, the feature, chunk and backlog issues, and — `refine` only — a dated comment on each feature issue it changes |
 | `plan <feature> <chunk> [--auto]` | planning | Plan one chunk — resolve every question, derive its invariants, write the build contract. Refuses until every `depends-on` chunk is on `main`, marks a chunk that has outgrown the size rule `[?]` for `roadmap refine`, verifies every claim it makes about existing code, and picks the build model | `docs/features/<slug>/chunks/<n>-<slug>.md` |
 | `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, a deferred issue for each out-of-scope find |
@@ -518,9 +520,11 @@ verdict` — are a machine contract read by `fix-review`, by `retro`, and by the
 `review-coverage` job in `pr-guards.yml`. Change a header and you sweep all
 three.
 
-Neither agent file pins a `model:`. Passing the model is `pr-review`'s job,
-from the tier table in your `CLAUDE.md`; if it cannot set the model
-explicitly it reports that instead of spawning on the session's model. A
+Each agent file carries a `model:` and an `effort:`, written from the
+shipped table at release for harnesses that read only the file. Passing the
+model is still `pr-review`'s job, from the table in effect; if it cannot set
+the model explicitly, it spawns on the file's model only when that is the one
+the table asks for, and otherwise reports that instead of spawning. A
 security review that quietly ran below its floor is the failure that rule
 exists to prevent. When the recommended model is not available, the
 fallback is named on the `Reviewed by:` line.
@@ -538,8 +542,8 @@ fallback is named on the `Reviewed by:` line.
 | `docs/features/<slug>/manual_tests.md` | That feature's checkpoint checklist | `handoff` | At the checkpoint — your main job |
 | `docs/weak-spots.md` | The repo's recurring classes of mistake, capped at 30 | `retro`, and nothing else | Rarely — `build` and both reviewers read it for you |
 | `docs/retros/` | Per-feature retro reports | `retro` | At feature close — approve or reject its proposals |
-| `AGENTS.md` | Domain rules, release model, weak-spots pointer — the agents' contract | You (rarely) | When the rules of the game change |
-| `CLAUDE.md` | `## Commands` and `## Models`, plus whatever else your project keeps there | You | When the toolchain or the model policy changes |
+| `AGENTS.md` | Commands, domain rules, release model, weak-spots pointer — the agents' contract, in the file every harness reads; `## Models` only if you override the shipped table | You (rarely) | When the toolchain, the rules of the game or the model policy change |
+| `CLAUDE.md` | `@AGENTS.md`, plus whatever else your project keeps there. No skill reads a section of it | You | — |
 
 Feature statuses, in order: `idea` → `outlined` (both live in the feature
 issue only) → `planned` (folder exists) → `building` → `built` (all chunks
@@ -584,17 +588,17 @@ your project is ever regenerated from here.
 | `templates/weak-spots.md` | `docs/weak-spots.md` | Header, the expiry rule, the tag vocabulary, an empty five-column table. On a migration, seeded one line per recurring-blocker category from your old build prompt, anecdotes dropped |
 | `templates/feature.md` | `docs/features/<slug>/feature.md` | Written by `roadmap detail` per feature, not by `init` itself |
 | `templates/chunk.md` | `docs/features/<slug>/chunks/<n>-<slug>.md` | Written by `plan` per chunk |
-| `templates/models.md` | `CLAUDE.md` → `## Models` | The tier table, floors and "go one up" triggers. **The only copy** — the skills and this README point here rather than restating it |
 | `templates/agents-sections.md` | appended to `AGENTS.md` | The three `##` headings read *by name* by the skills and both reviewer agents: Domain rules for code review, Release model, Weak spots. Most of the content is yours and grows over time, except `## Weak spots` in full and `## Release model`'s three floor bullets, which are fixed by the method — `tests/test_bundled_copies.py` pins `fixture/AGENTS.md`'s copy of those to this template |
 | `templates/pr-guards.yml` | `.github/workflows/pr-guards.yml` | All three jobs, not just one: a gitleaks secret scan on the PR's own commits, the committed-permission-grant guard, and review coverage |
 | `templates/check_committed_permission_grants.py` | `scripts/` (run as `python3`) | Fails a PR whose tree contains **any** permission grant, in any tracked `.claude/settings*.json` at any depth: `allow`, `additionalDirectories`, a `defaultMode` other than `default`/`plan`, `enableAllProjectMcpServers`, or `enabledMcpjsonServers`. No base comparison — a grant that predates the workflow fails too, so there is nothing to grandfather in. Fails closed on a file it cannot read or parse. Stdlib-only, no `jq` |
 | `templates/check_review_coverage.sh` | `scripts/` (executable) | Fails a PR whose head has not had both review reports posted |
 
-`init` also writes, with no template: `CLAUDE.md` → `## Commands` (your
-project's own lint, format and test commands), plus `docs/features/` and
-`docs/retros/` with a `.keep` in each, because git carries files, not
-directories. `reference/issues.md` is not a template: the skills read it
-from the plugin, as the contract for the plan's issues.
+`init` also writes, with no template: `AGENTS.md` → `## Commands` (your
+project's own lint, format and test commands), an `@AGENTS.md` line in
+`CLAUDE.md`, plus `docs/features/` and `docs/retros/` with a `.keep` in each,
+because git carries files, not directories. `reference/issues.md` and
+`reference/models.md` are not templates: the skills read them from the
+plugin, as the contract for the plan's issues and the model table in effect.
 
 `pr-guards.yml` and its two scripts are **committed to your project and never
 regenerated from the plugin**: GitHub Actions runs against your checkout, not
@@ -618,8 +622,7 @@ upgrading the plugin does not move it — do it by hand, in three steps:
    env, and `run: python3 scripts/check_committed_permission_grants.py`.
 
 **Do not re-run `workflow init` for this.** A fresh `init` is not
-idempotent — it rewrites `roadmap.md`, `docs/weak-spots.md` and your
-`## Models` table from the templates.
+idempotent — it rewrites `roadmap.md` and `docs/weak-spots.md` from the templates.
 
 Expect the first PR after the swap to fail if a grant is already committed:
 the new check is absolute, so it reports what the old differential one had
@@ -630,53 +633,72 @@ settings.
 
 ## Model tiers and floors
 
-`init` writes [`templates/models.md`](templates/models.md) into your
-project's `CLAUDE.md` under `## Models`. **That file is the single source for
-the tier table, and it is deliberately not reproduced here** — three hand-kept
-copies of it is exactly how a floor drifts from the method. Read it there.
+The table ships with the plugin, in
+[`reference/models.md`](reference/models.md), and applies to every project
+that has no table of its own. **That file is the single source for the
+tiers, and it is deliberately not reproduced here** — hand-kept copies are
+exactly how a floor drifts from the method. Read it there.
+
+It names models by **capability** — `fast < standard < strong < top` — never
+by a provider's model name, so the same table, chunk files and skill text
+hold on any harness. Its *Providers* table is the one place a capability
+becomes a model, with a column per harness. A skill maps the capability it
+wants through the column for the harness it runs on, and maps the session's
+model back the same way to compare it with a floor.
 
 The **floors are the method**; the *Recommended* and *Effort* columns and the
-*Go one up when* triggers are yours to tune once the table lands in your
-project.
+*Go one up when* triggers are yours to tune. To tune them, copy the file into
+your `AGENTS.md` as `## Models` and edit it there; every skill then reads
+yours. You may copy only the tier table or only the *Providers* table, and the
+other comes from the plugin. `workflow check` holds your copy to the same
+rules as the shipped one.
 
-> The tier *names* in that table's left column are also parsed by
-> `skills/workflow/scripts/workflow_check.py` (`TIERS`), and the repo's
-> `fixture/` ships the table untuned as a real project would receive it. The
-> repo pins both to the template in CI, so renaming a tier is one edit plus
-> whatever CI then names — not a change you have to remember to make in three
-> places.
+> The tier *names* in that table's left column, and the capabilities, are
+> also parsed by `skills/workflow/scripts/workflow_check.py` (`TIERS`,
+> `CAPABILITIES`), and the repo pins both to the table in CI, so renaming one
+> is one edit plus whatever CI then names — not a change you have to
+> remember to make in three places.
 
 Who picks, and where it is recorded:
 
 - **The planner picks the build model.** `plan` ends the chunk file with
-  `Build model: <model> — <why>`, defaulting to the coding recommendation and
-  raising it on that table's *Go one up when* triggers. `build` reads it and stops if the session
-  is below it; `auto-chunk` spawns the builder on it. `roadmap detail` may
-  pre-set it in a chunk's spec when the reason is already known.
+  `Build model: <capability> — <why>`, defaulting to the coding
+  recommendation and raising it on that table's *Go one up when* triggers.
+  `build` reads it and stops if the session is below it; `auto-chunk` spawns
+  the builder on it. `roadmap detail` may pre-set it in a chunk's spec when
+  the reason is already known.
 - **The session picks the planning model.** Running `plan` or `roadmap` on a
   stronger model needs no flag; the floor check only refuses a session that is
   too low.
 - **`pr-review --model <m>`** raises both reviewers for that run, if `<m>` is
   at or above each floor. A chunk file may request it with a
-  `Review model: <model> — <why>` line, and `auto-chunk` passes it through.
+  `Review model: <capability> — <why>` line, and `auto-chunk` passes it
+  through.
 - **Effort travels with the model.** Every agent `auto-chunk` and
   `pr-review` spawn — planner, builder, fixer, both reviewers — gets its
   tier's *Effort* along with its model. An attended skill runs at whatever
   effort your session has.
 - **A missing model falls back, visibly.** When the session cannot spawn
-  the model a tier wants, the skill runs on the next one down, never below
-  the floor, and says so — in a review, on the `Reviewed by:` line.
+  the model a tier wants, the skill runs on the next capability down, never
+  below the floor, and says so — in a review, on the `Reviewed by:` line.
 
-### Upgrading to 0.9
+### Upgrading from a table in `CLAUDE.md`
 
-0.9.0 raises the recommendations (coding, fix-review and quality review to
-opus, security review to fable) and adds an *Effort* column, which `workflow
-check` now requires. `init` copied the table into your `CLAUDE.md` and never
-rewrites it, so edit your `## Models` section by hand: add the *Effort*
-column and the two paragraphs under the table from
-[`templates/models.md`](templates/models.md), and take the new
-recommendations where you have not tuned your own. Do not re-run `workflow
-init` for it.
+Earlier versions had `init` copy the table into your `CLAUDE.md`, beside
+`## Commands`, and named models by provider. No skill reads either section
+there any more, and `workflow check` reports both until they move:
+
+1. Move `## Commands` from `CLAUDE.md` into `AGENTS.md` unchanged, and add an
+   `@AGENTS.md` line to `CLAUDE.md` if it has none.
+2. If you never tuned your `## Models`, delete it: the shipped table applies.
+   If you did, copy [`reference/models.md`](reference/models.md) into
+   `AGENTS.md` as `## Models`, carry your changes over in capability names,
+   and delete the old one.
+3. A chunk file still in flight may keep a `Build model:` that names a
+   provider's model; `build` reads it as that model's capability. New ones
+   name the capability.
+
+Do not re-run `workflow init` for it.
 
 ---
 

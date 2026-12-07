@@ -5,9 +5,9 @@ argument-hint: <feature> <chunk> [--auto]
 
 # Plan a chunk
 
-**Tier:** planning (floor opus) — stop if this session is below it; never
-switch the session down. Recommend one model up when the chunk touches auth,
-tokens, the data model or a migration; a recommendation, not a switch.
+**Tier:** planning (floor strong) — stop if this session is below it; never
+switch the session down. Recommend one capability up when the chunk touches
+auth, tokens, the data model or a migration; a recommendation, not a switch.
 
 Your job is to leave behind a chunk file the `build` skill can execute
 unattended: every fork resolved, every **invariant** stated. Invariants are
@@ -115,8 +115,10 @@ unstated is what the reviewers find, one round at a time.
    *behaviour* on the path in question, not that the symbol exists. Cite the
    enforcement point (the call site, route, or test), or say plainly that
    nothing enforces it.
-6. **Pick the models.** `Build model:` defaults to the coding recommendation
-   (`CLAUDE.md` → Models). Raise it one when the spec pre-sets it, the chunk
+6. **Pick the models.** `Build model:` names a capability, never a
+   provider's model, and defaults to the coding recommendation
+   (`AGENTS.md` → Models, else `${CLAUDE_PLUGIN_ROOT}/reference/models.md`).
+   Raise it one when the spec pre-sets it, the chunk
    touches a shared/core service, a migration, or concurrency, or the
    previous chunk in the same subsystem bounced in review. Lower it to the
    coding floor only when you can say why the chunk is mechanical — a

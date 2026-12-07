@@ -8,15 +8,22 @@ and a prompt that re-derives them drifts.
 
 What is checked, in order:
 
-* the layout -- ``roadmap.md``, ``AGENTS.md``, ``CLAUDE.md``, ``docs/features/``,
+* the layout -- ``roadmap.md``, ``AGENTS.md``, ``docs/features/``,
   ``docs/weak-spots.md``, ``docs/retros/``;
 * balanced code fences in every file parsed below, since an unclosed one
   hides every heading after it;
 * the sections the skills read -- ``AGENTS.md`` → Domain rules for code
-  review, Release model, Weak spots; ``CLAUDE.md`` → Commands, Models;
-* the ``## Models`` table -- one row per tier, every floor and recommendation
-  a model named on the order line, no recommendation below its floor, and an
-  ``Effort`` column whose every cell is a level in ``EFFORTS``;
+  review, Release model, Weak spots. ``## Commands`` and ``## Models`` are
+  optional there: without them a skill finds the commands in the repo and
+  uses the plugin's shipped ``reference/models.md``. A ``CLAUDE.md`` that
+  still holds either section is a finding, since no skill reads it there;
+* a project's own ``AGENTS.md`` → ``## Models``, when it has one -- a
+  ``Tier`` table with one row per tier, every floor and recommendation a
+  capability in ``CAPABILITIES``, no recommendation below its floor, and an
+  ``Effort`` column whose every cell is a level in ``EFFORTS``; a
+  ``Capability`` table with one row per capability, at least one provider
+  column, and no model mapped to two capabilities. Either table may be left
+  out, and the shipped one applies;
 * ``roadmap.md`` -- a ``## Direction`` section, and no ``## Features``,
   ``## Done`` or ``## Backlog`` section: the work items are GitHub issues,
   and a second index in a file is one that drifts;
@@ -86,6 +93,13 @@ STATUSES = ("idea", "outlined", "planned", "building", "built", "done")
 FOLDER_STATUSES = STATUSES[2:]
 """Statuses at which ``docs/features/<slug>/`` must exist."""
 
+CAPABILITIES = ("fast", "standard", "strong", "top")
+"""Model capabilities, weakest first (``reference/models.md``).
+
+A floor or a recommendation names one of these, never a provider's model: the
+``Capability`` table is the one place a capability becomes a model, so the
+same project table holds on any harness."""
+
 TIERS = ("planning", "coding", "fix-review", "quality review", "security review")
 """The rows the ``## Models`` table must carry, one per skill tier."""
 
@@ -101,14 +115,17 @@ WEAK_SPOT_COLUMNS = ("Class", "Tag", "What to check", "Added", "Last fired")
 REQUIRED_PATHS = (
     "roadmap.md",
     "AGENTS.md",
-    "CLAUDE.md",
     "docs/features",
     "docs/weak-spots.md",
     "docs/retros",
 )
 
 AGENTS_SECTIONS = ("Domain rules for code review", "Release model", "Weak spots")
-CLAUDE_SECTIONS = ("Commands", "Models")
+MOVED_FROM_CLAUDE = ("Commands", "Models")
+"""Sections the skills once read from ``CLAUDE.md`` and now read from
+``AGENTS.md``, the file other harnesses read too."""
+UNMAPPED = ("", "—", "-")
+"""A ``Capability`` table cell that maps the capability to no model."""
 ROADMAP_SECTIONS = ("Direction",)
 ROADMAP_MOVED = ("Features", "Done", "Backlog")
 """Sections that were the plan before it moved to GitHub issues."""
@@ -159,7 +176,7 @@ class Report:
     """Findings, one line each, in the order they were found.
 
     A finding is recorded once. Several checks legitimately read the same
-    file -- ``CLAUDE.md`` is read by the fence, section and model checks --
+    file -- ``AGENTS.md`` is read by the fence, section and model checks --
     so without this an unreadable one would be reported three times and the
     summary would count three findings for a single cause.
     """
@@ -378,90 +395,184 @@ def check_fences(root: Path, report: Report) -> None:
 
 
 def check_sections(root: Path, report: Report) -> None:
-    for rel, required in (
-        ("AGENTS.md", AGENTS_SECTIONS),
-        ("CLAUDE.md", CLAUDE_SECTIONS),
-    ):
-        path = root / rel
-        if not path.exists():
-            continue
-        text = read_text(path, rel, report)
-        if text is None:
-            continue
-        for title in required:
-            if not has_section(text, 2, title):
-                report.fail(rel, f"missing section `## {title}`")
-
-
-def check_models(root: Path, report: Report) -> None:
+    path = root / "AGENTS.md"
+    if path.exists():
+        text = read_text(path, "AGENTS.md", report)
+        if text is not None:
+            for title in AGENTS_SECTIONS:
+                if not has_section(text, 2, title):
+                    report.fail("AGENTS.md", f"missing section `## {title}`")
     path = root / "CLAUDE.md"
-    if not path.exists():
-        return
-    text = read_text(path, "CLAUDE.md", report)
-    if text is None:
-        return
-    models = sections(text, 2).get("models")
-    if models is None:
-        return
-    order_match = re.search(r"weakest first:\s*([^(\n]+)", models)
-    if not order_match:
-        report.fail("CLAUDE.md", "`## Models` has no `weakest first:` order line")
-        return
-    # Each model is one word; the line may end in a period or run on into
-    # prose, so keep the first word of each `<`-separated part.
-    order = [
-        m.split()[0].rstrip(".,;:")
-        for m in re.split(r"\s*<\s*", order_match.group(1))
-        if m.strip()
-    ]
-    columns: dict[str, int] = {}
-    rows = {}
-    for line in models.splitlines():
-        if not line.strip().startswith("|"):
+    if path.exists():
+        text = read_text(path, "CLAUDE.md", report)
+        if text is not None:
+            for title in MOVED_FROM_CLAUDE:
+                if has_section(text, 2, title):
+                    report.fail(
+                        "CLAUDE.md",
+                        f"`## {title}` is read from `AGENTS.md` now; move it there",
+                    )
+
+
+@dataclass
+class Models:
+    """A ``## Models`` section as the skills read it.
+
+    ``tiers`` maps each tier row to its (floor, recommended, effort) cells and
+    ``providers`` maps each capability to ``{provider: model}``; either is
+    ``None`` when the section has no such table. ``problems`` are the
+    findings, worded to follow ``<file>: ``.
+    """
+
+    tiers: dict[str, tuple[str, str, str]] | None = None
+    providers: dict[str, dict[str, str]] | None = None
+    problems: list[str] = field(default_factory=list)
+
+
+def _tables(section: str) -> list[list[list[str]]]:
+    """Every pipe table outside a code fence: its rows of stripped cells,
+    header first, the separator row dropped."""
+    tables: list[list[list[str]]] = []
+    current: list[list[str]] | None = None
+    open_marker: str | None = None
+    for line in section.splitlines():
+        marker = _fence_marker(line)
+        if marker is not None:
+            if open_marker is None:
+                open_marker = marker
+            elif marker == open_marker:
+                open_marker = None
+        stripped = line.strip()
+        fenced = open_marker is not None or marker is not None
+        if fenced or not stripped.startswith("|"):
+            current = None
             continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells and cells[0].lower() == "tier" and not columns:
-            columns = {c.lower(): i for i, c in enumerate(cells)}
-            missing = [c for c in MODEL_COLUMNS if c.lower() not in columns]
-            for column in missing:
-                report.fail("CLAUDE.md", f"`## Models` table has no `{column}` column")
-            if missing:
-                return
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if all(set(c) <= {"-", ":", " "} for c in cells):
             continue
-        if columns and cells[0].lower() in TIERS:
-            rows[cells[0].lower()] = tuple(
-                cells[columns[c.lower()]].lower()
+        if current is None:
+            current = []
+            tables.append(current)
+        current.append(cells)
+    return tables
+
+
+def read_models(section: str) -> Models:
+    """Read a ``## Models`` section and say what is wrong with it.
+
+    Used here on a project's ``AGENTS.md``, and by this repo's tests and
+    release step on the plugin's own ``reference/models.md``, so the shipped
+    table is held to the same rules as a project's.
+    """
+    models = Models()
+    for table in _tables(section):
+        kind = table[0][0].lower()
+        if kind == "tier" and models.tiers is None:
+            models.tiers = _read_tiers(table, models.problems)
+        elif kind == "capability" and models.providers is None:
+            models.providers = _read_providers(table, models.problems)
+    if models.tiers is None and models.providers is None:
+        models.problems.append(
+            "`## Models` has no table with a `Tier` or `Capability` header"
+        )
+    return models
+
+
+def _read_tiers(
+    table: list[list[str]], problems: list[str]
+) -> dict[str, tuple[str, str, str]]:
+    columns = {c.lower(): i for i, c in enumerate(table[0])}
+    missing = [c for c in MODEL_COLUMNS if c.lower() not in columns]
+    for column in missing:
+        problems.append(f"`## Models` table has no `{column}` column")
+    if missing:
+        return {}
+    rows: dict[str, tuple[str, str, str]] = {}
+    for cells in table[1:]:
+        if cells[0].lower() in TIERS:
+            floor, recommended, effort = (
+                cells[columns[c.lower()]].strip("`").lower()
                 if columns[c.lower()] < len(cells)
                 else ""
                 for c in MODEL_COLUMNS
             )
-    if not columns:
-        report.fail("CLAUDE.md", "`## Models` has no table with a `Tier` header")
-        return
+            rows[cells[0].lower()] = (floor, recommended, effort)
+    known = ", ".join(CAPABILITIES)
     for tier in TIERS:
         if tier not in rows:
-            report.fail("CLAUDE.md", f"`## Models` table has no `{tier}` row")
+            problems.append(f"`## Models` table has no `{tier}` row")
             continue
         floor, recommended, effort = rows[tier]
-        for label, model in (("floor", floor), ("recommended", recommended)):
-            if model not in order:
-                report.fail(
-                    "CLAUDE.md",
-                    f"`{tier}` {label} `{model}` is not on the order line",
+        for label, value in (("floor", floor), ("recommended", recommended)):
+            if value not in CAPABILITIES:
+                problems.append(
+                    f"`{tier}` {label} `{value}` is not a capability ({known})"
                 )
         if (
-            floor in order
-            and recommended in order
-            and order.index(recommended) < order.index(floor)
+            floor in CAPABILITIES
+            and recommended in CAPABILITIES
+            and CAPABILITIES.index(recommended) < CAPABILITIES.index(floor)
         ):
-            report.fail(
-                "CLAUDE.md", f"`{tier}` recommends `{recommended}` below its floor"
-            )
+            problems.append(f"`{tier}` recommends `{recommended}` below its floor")
         if effort not in EFFORTS:
-            report.fail(
-                "CLAUDE.md",
-                f"`{tier}` effort `{effort}` is not one of {', '.join(EFFORTS)}",
+            problems.append(
+                f"`{tier}` effort `{effort}` is not one of {', '.join(EFFORTS)}"
             )
+    return rows
+
+
+def _read_providers(
+    table: list[list[str]], problems: list[str]
+) -> dict[str, dict[str, str]]:
+    providers = table[0][1:]
+    if not providers:
+        problems.append("`## Models` Capability table names no provider")
+    rows: dict[str, dict[str, str]] = {}
+    for cells in table[1:]:
+        capability = cells[0].strip("`").lower()
+        if capability not in CAPABILITIES:
+            problems.append(
+                f"`## Models` Capability table has a `{cells[0]}` row, "
+                f"which is not a capability ({', '.join(CAPABILITIES)})"
+            )
+            continue
+        rows[capability] = {
+            provider: (cells[i + 1].strip("`") if i + 1 < len(cells) else "")
+            for i, provider in enumerate(providers)
+        }
+    for capability in CAPABILITIES:
+        if capability not in rows:
+            problems.append(f"`## Models` Capability table has no `{capability}` row")
+    for provider in providers:
+        seen: dict[str, str] = {}
+        for capability in CAPABILITIES:
+            model = rows.get(capability, {}).get(provider, "")
+            if model in UNMAPPED:
+                continue
+            if model.lower() in seen:
+                problems.append(
+                    f"`{provider}` maps `{model}` to both `{seen[model.lower()]}` "
+                    f"and `{capability}`"
+                )
+            else:
+                seen[model.lower()] = capability
+    return rows
+
+
+def check_models(root: Path, report: Report) -> None:
+    """A project's own ``## Models``, if it has one; the shipped table is
+    held to the same rules by this repo's own tests."""
+    path = root / "AGENTS.md"
+    if not path.exists():
+        return
+    text = read_text(path, "AGENTS.md", report)
+    if text is None:
+        return
+    section = sections(text, 2).get("models")
+    if section is None:
+        return
+    for problem in read_models(section).problems:
+        report.fail("AGENTS.md", problem)
 
 
 def _load_plan_issues():

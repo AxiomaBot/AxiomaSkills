@@ -5,20 +5,25 @@ argument-hint: "[PR number — omit to resolve the open PR for this branch] [--m
 
 # PR review — code quality + security
 
-**Tier:** coding (floor sonnet) — stop if this session is below it, and never
-switch the session down. Spawn the quality reviewer on the quality-review
-tier's recommended model and effort, and the security reviewer on the
-security-review tier's (`CLAUDE.md` → "Models"). `--model <m>` raises **both**
-for this run if `<m>` is at or above each floor; a chunk file may ask for it
-with a `Review model:` line. The agent files carry no `model:` pin: the tier
-table in `CLAUDE.md` is the single source of truth for which model and effort
-a review runs on. So **passing them is this skill's job**: if you cannot set
-the model explicitly, report that instead of spawning on the session's model
-— an unnoticed security review below its floor is the failure this line
-exists to prevent. A model the session cannot spawn takes the table's
-**Fallback** rule: re-spawn one model down, never below the floor, and the
-`Reviewed by:` line names both (`opus (fallback: fable unavailable)`). That
-is a fallback, not a failed check, and it does not use up step 3's one
+**Tier:** coding (floor standard) — stop if this session is below it, and
+never switch the session down. Spawn the quality reviewer on the
+quality-review tier's recommended capability and effort, and the security
+reviewer on the security-review tier's (`AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`), each
+capability mapped to a model through the Providers table's column for this
+harness. `--model <m>` raises **both** for this run if `<m>` is at or above
+each floor — a capability, or a provider's model read as its capability; a
+chunk file may ask for it with a `Review model:` line. The agent files carry
+the shipped table's model and effort, stamped at release for harnesses that
+read only the file; the table in effect may be the project's own. So
+**passing them is this skill's job**: if you cannot set the model
+explicitly, spawn on the agent file's model only when it is the one the
+table in effect asks for, and otherwise report that instead of spawning — an
+unnoticed security review below its floor is the failure this line exists to
+prevent. A model the session cannot spawn takes the table's **Fallback**
+rule: re-spawn one capability down, never below the floor, and the
+`Reviewed by:` line names both (`<model> (fallback: <wanted> unavailable)`).
+That is a fallback, not a failed check, and it does not use up step 3's one
 re-spawn.
 
 The reviewer contracts are `agents/quality-reviewer.md` and
@@ -44,7 +49,7 @@ pre-PR on a pushed branch; in that mode skip step 4.
 
 ## 2. Build the compact diff context
 
-Run with the project's own Python (see `CLAUDE.md` → Commands — e.g.
+Run with the project's own Python (see `AGENTS.md` → Commands — e.g.
 `poetry run python`, `uv run python`, or plain `python3`; the script is
 stdlib-only):
 

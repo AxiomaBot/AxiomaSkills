@@ -24,8 +24,10 @@ the role it describes is a reviewer's question, not this file's.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -37,6 +39,30 @@ PLUGINS_DIR = REPO / "plugins"
 CARD_TEMPLATE = REPO / "templates" / "role-card.md"
 
 CARD_NAME = "ROLE.md"
+
+
+def _capabilities() -> tuple[str, ...]:
+    """The capability names, from the script that checks a project's table:
+    one list, so a renamed capability is one edit."""
+    script = (
+        PLUGINS_DIR
+        / "agentic-workflow"
+        / "skills"
+        / "workflow"
+        / "scripts"
+        / "workflow_check.py"
+    )
+    spec = importlib.util.spec_from_file_location("_roles_workflow_check", script)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return tuple(module.CAPABILITIES)
+
+
+CAPABILITIES = _capabilities()
+"""What a card's `## Tier` names: a capability, never a provider's model
+(`tests/test_models.py` holds the second half)."""
 
 # The role card's `##` headings, in order. Changing one is a change to every
 # role's card and to templates/role-card.md, which a test below holds to this.
@@ -153,6 +179,13 @@ def card_problems(text: str) -> list[str]:
         for heading, body in sections
         if heading in CARD_HEADINGS and _is_empty(body)
     ]
+    tier = dict(sections).get("Tier")
+    if tier is not None and not _is_empty(tier):
+        named = re.findall(r"\b(" + "|".join(CAPABILITIES) + r")\b", tier.lower())
+        if not named:
+            problems.append(
+                f"names no capability under `## Tier` ({', '.join(CAPABILITIES)})"
+            )
     return problems
 
 
@@ -309,6 +342,7 @@ def _card(**changes: str | None) -> str:
         heading: f"Something about {heading.lower()}." for heading in CARD_HEADINGS
     }
     bodies["Skills"] = "- `plan`: plans.\n- `build`: builds."
+    bodies["Tier"] = "strong, medium effort."
     out = ["# coder", ""]
     for heading in CARD_HEADINGS:
         body = changes.get(heading, bodies[heading])
@@ -385,6 +419,20 @@ def test_an_empty_heading_fails(body: str):
 
 def test_text_that_merely_mentions_a_placeholder_is_not_empty():
     assert card_problems(_card(Input="A path, or `<slug>` to look one up.")) == []
+
+
+@pytest.mark.parametrize(
+    ("tier", "ok"),
+    [
+        ("strong, medium effort.", True),
+        ("Top for the security pass, standard otherwise.", True),
+        ("The best model available.", False),
+        ("Whatever the session runs on.", False),
+    ],
+)
+def test_the_tier_names_a_capability(tier: str, ok: bool):
+    problems = card_problems(_card(Tier=tier))
+    assert (problems == []) is ok, problems
 
 
 def test_an_extra_heading_fails():

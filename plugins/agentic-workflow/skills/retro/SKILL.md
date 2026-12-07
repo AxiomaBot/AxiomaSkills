@@ -5,9 +5,10 @@ argument-hint: <feature>
 
 # Retro — close a feature
 
-**Tier:** planning (floor opus) — stop if this session is below it; never
-switch the session down. This is the run the "go one up" note in `CLAUDE.md`
-is about: deciding that a rule should be *removed* is the judgment call here.
+**Tier:** planning (floor strong) — stop if this session is below it; never
+switch the session down. This is the run the "go one up" note in the models
+table is about: deciding that a rule should be *removed* is the judgment
+call here.
 
 Measure what happened, then decide whether anything should change. **The
 expected outcome is "no change".** This workflow's rules are almost all

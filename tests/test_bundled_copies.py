@@ -8,17 +8,19 @@ Two kinds of duplication are unavoidable here and one is not:
   edited by hand -- a drifted guard being worse than none, since the version
   CI proves green is not the version consumers are handed.
 * `fixture/` is a real consuming project, so it legitimately holds its own
-  copy of what `init` wrote into it -- both the tier table (`CLAUDE.md`) and
-  the two fixed sections of `templates/agents-sections.md` that never vary by
-  project (`## Weak spots` in full; `## Release model`'s three floor bullets,
-  everything but the project's own deploy-trigger line). Pinned, not
+  copy of what `init` wrote into it -- the two fixed sections of
+  `templates/agents-sections.md` that never vary by project (`## Weak spots`
+  in full; `## Release model`'s three floor bullets, everything but the
+  project's own deploy-trigger line). Pinned, not
   eliminated. This is also where the fixture's own `## Release model` bullet
   drifted from the template by one clause before this file existed to catch
   it -- exactly the failure mode these tests are for.
 * Prose *about* the tier table is not duplication anyone needs.
-  `templates/models.md` is its single source; the skill and the README point
-  at it. `test_the_tier_table_lives_in_exactly_one_place` is what keeps a
-  fourth copy from growing back.
+  `reference/models.md` is its single source; the skills and the README point
+  at it, and the fixture deliberately has no copy, because a project without
+  one is the case the shipped table exists for.
+  `test_the_tier_table_lives_in_exactly_one_place` is what keeps a second
+  copy from growing back.
 """
 
 import importlib.util
@@ -30,17 +32,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "agentic-workflow"
-MODELS_TEMPLATE = PLUGIN / "templates" / "models.md"
+MODELS_REFERENCE = PLUGIN / "reference" / "models.md"
 
 # The one row distinctive enough to find a stray copy of the table by.
-TABLE_FINGERPRINT = "| security review | opus | fable |"
+TABLE_FINGERPRINT = "| security review | strong | top |"
 
-# Where the tier table may legitimately appear: its single source, and the
-# fixture project, which holds it because `init` put it there.
-TABLE_HOMES = {
-    "plugins/agentic-workflow/templates/models.md",
-    "fixture/CLAUDE.md",
-}
+# Where the tier table may legitimately appear: its single source only.
+TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md"}
 
 AGENTS_SECTIONS_TEMPLATE = PLUGIN / "templates" / "agents-sections.md"
 FIXTURE_AGENTS = REPO / "fixture" / "AGENTS.md"
@@ -74,16 +72,20 @@ def _load_workflow_check():
 
 
 def _table_tiers(text: str) -> tuple[str, ...]:
-    """The first column of every data row of the `## Models` table."""
-    tiers = []
+    """The first column of every data row of the `Tier` table, in order."""
+    tiers: list[str] = []
+    in_tiers = False
     for line in text.splitlines():
         line = line.strip()
         if not line.startswith("|"):
+            in_tiers = False
             continue
         first = line.strip("|").split("|")[0].strip()
-        if first.lower() == "tier" or set(first) <= {"-", ":", " "}:
+        if first.lower() == "tier":
+            in_tiers = True
             continue
-        tiers.append(first.lower())
+        if in_tiers and not set(first) <= {"-", ":", " "}:
+            tiers.append(first.lower())
     return tuple(tiers)
 
 
@@ -111,54 +113,57 @@ def test_the_guard_we_run_is_the_guard_we_ship(ours: str, shipped: str):
 # --- the tier table has exactly one source ---
 
 
-def test_the_fixture_ships_the_models_template_untuned():
-    """`fixture/` is what a project looks like straight after `init`.
+def test_the_fixture_has_no_table_of_its_own():
+    """`fixture/` is a project that never tuned its models.
 
-    A real project may tune the Recommended column; the fixture deliberately
-    does not, so equality is the assertion that keeps it honest as the thing
-    every skill smoke-test reads against.
+    So it has no `## Models` anywhere, and the shipped table is the one in
+    effect -- the path every project with no setup of its own takes. A copy
+    creeping back into `AGENTS.md`, or the old one into `CLAUDE.md`, would
+    stop the fixture exercising that path.
     """
-    template = MODELS_TEMPLATE.read_text(encoding="utf-8").strip()
-    claude_md = (REPO / "fixture" / "CLAUDE.md").read_text(encoding="utf-8")
-    start = claude_md.index("## Models")
-    end = claude_md.index("## Layout")
-    assert claude_md[start:end].strip() == template, (
-        "fixture/CLAUDE.md's `## Models` section has drifted from "
-        "templates/models.md; the fixture ships the template untuned"
-    )
-
-
-def test_the_layout_check_parses_the_tiers_the_template_defines():
-    """Renaming a tier is one template edit plus `TIERS` -- this names it."""
     wc = _load_workflow_check()
-    template_tiers = _table_tiers(MODELS_TEMPLATE.read_text(encoding="utf-8"))
-    assert template_tiers, "no tier rows found in templates/models.md"
-    assert tuple(t.lower() for t in wc.TIERS) == template_tiers, (
-        "workflow_check.TIERS and templates/models.md disagree about the "
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        text = (REPO / "fixture" / name).read_text(encoding="utf-8")
+        assert "models" not in wc.sections(text, 2), (
+            f"fixture/{name} has a `## Models` section; the fixture uses the "
+            "shipped reference/models.md, so it should have none"
+        )
+
+
+def test_the_layout_check_parses_the_tiers_the_table_defines():
+    """Renaming a tier is one table edit plus `TIERS` -- this names it."""
+    wc = _load_workflow_check()
+    table_tiers = _table_tiers(MODELS_REFERENCE.read_text(encoding="utf-8"))
+    assert table_tiers, "no tier rows found in reference/models.md"
+    assert tuple(t.lower() for t in wc.TIERS) == table_tiers, (
+        "workflow_check.TIERS and reference/models.md disagree about the "
         "tiers; a tier renamed in one must be renamed in the other"
     )
 
 
-def test_every_tier_recommendation_is_at_or_above_its_floor():
-    """The floors are the method, so the single source must itself be sane."""
+def test_the_order_line_is_the_capabilities_the_check_knows():
+    """The prose order line and `CAPABILITIES` say the same thing."""
     wc = _load_workflow_check()
-    text = MODELS_TEMPLATE.read_text(encoding="utf-8")
-    order_match = re.search(r"weakest first:\s*([^(\n]+)", text)
-    assert order_match, "templates/models.md has no `weakest first:` order line"
-    order = [m.strip() for m in re.split(r"\s*<\s*", order_match.group(1)) if m.strip()]
-    rows = 0
-    for line in text.splitlines():
-        cells = [c.strip().lower() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 3 or cells[0] not in [t.lower() for t in wc.TIERS]:
-            continue
-        rows += 1
-        floor, recommended = cells[1], cells[2]
-        assert floor in order, f"floor `{floor}` is not on the order line"
-        assert recommended in order, f"`{recommended}` is not on the order line"
-        assert order.index(recommended) >= order.index(floor), (
-            f"{cells[0]} recommends `{recommended}` below its floor `{floor}`"
-        )
-    assert rows == len(wc.TIERS)
+    text = MODELS_REFERENCE.read_text(encoding="utf-8")
+    order_match = re.search(r"weakest first:\s*([^.\n]+)", text)
+    assert order_match, "reference/models.md has no `weakest first:` order line"
+    order = tuple(m.strip() for m in order_match.group(1).split("<"))
+    assert order == wc.CAPABILITIES, (
+        f"reference/models.md orders the capabilities {order}, "
+        f"workflow_check.CAPABILITIES {wc.CAPABILITIES}; change both together"
+    )
+
+
+def test_the_shipped_table_passes_the_check_a_project_table_does():
+    """The floors are the method, so the single source must itself be sane:
+    every tier and capability row, floors under recommendations, efforts on
+    the scale, no model mapped twice."""
+    wc = _load_workflow_check()
+    section = wc.sections(MODELS_REFERENCE.read_text(encoding="utf-8"), 2)["models"]
+    models = wc.read_models(section)
+    assert models.problems == []
+    assert models.tiers and set(models.tiers) == set(wc.TIERS)
+    assert models.providers and set(models.providers) == set(wc.CAPABILITIES)
 
 
 def test_the_tier_table_lives_in_exactly_one_place():
@@ -171,7 +176,7 @@ def test_the_tier_table_lives_in_exactly_one_place():
         and str(path.relative_to(REPO)) not in TABLE_HOMES
     )
     assert not strays, (
-        f"the tier table is reproduced in {strays}; templates/models.md is its "
+        f"the tier table is reproduced in {strays}; reference/models.md is its "
         "single source — point at it instead of restating it"
     )
 

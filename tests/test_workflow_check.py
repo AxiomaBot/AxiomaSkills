@@ -37,27 +37,36 @@ def _load():
 wc = _load()
 
 MODELS = """\
+## Models
+
+| Tier | Floor | Recommended | Effort | Go one up when |
+|------|-------|-------------|--------|----------------|
+| planning | strong | strong | high | — |
+| coding | standard | strong | medium | — |
+| fix-review | standard | strong | medium | — |
+| quality review | standard | strong | high | — |
+| security review | strong | top | high | — |
+
+### Providers
+
+| Capability | Claude Code | GitHub Copilot |
+|------------|-------------|----------------|
+| top | fable | — |
+| strong | opus | — |
+| standard | sonnet | — |
+| fast | haiku | — |
+"""
+"""A project's own ``## Models``, appended to ``AGENTS.md`` by the tests that
+exercise it. The passing project has none: the shipped table applies."""
+
+AGENTS = """\
+# AGENTS
+
 ## Commands
 
 ```bash
 poetry run pytest
 ```
-
-## Models
-
-Order, weakest first: haiku < sonnet < opus < fable (extend when one ships).
-
-| Tier | Floor | Recommended | Effort | Go one up when |
-|------|-------|-------------|--------|----------------|
-| planning | opus | opus | high | — |
-| coding | sonnet | opus | medium | — |
-| fix-review | sonnet | opus | medium | — |
-| quality review | sonnet | opus | high | — |
-| security review | opus | fable | high | — |
-"""
-
-AGENTS = """\
-# AGENTS
 
 ## Domain Rules for Code Review
 - rule
@@ -139,7 +148,7 @@ def _write(root: Path, rel: str, text: str) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    _write(tmp_path, "CLAUDE.md", MODELS)
+    _write(tmp_path, "CLAUDE.md", "@AGENTS.md\n")
     _write(tmp_path, "AGENTS.md", AGENTS)
     _write(tmp_path, "roadmap.md", ROADMAP)
     _issues(tmp_path, copy.deepcopy(PLAN))
@@ -222,43 +231,91 @@ def test_agents_sections_are_matched_case_insensitively(project: Path):
     assert "AGENTS.md: missing section `## Release model`" in _findings(project)
 
 
-def test_claude_commands_section_is_required(project: Path):
-    _write(project, "CLAUDE.md", MODELS.replace("## Commands", "## Setup"))
-    assert "CLAUDE.md: missing section `## Commands`" in _findings(project)
+def test_commands_and_models_are_optional(project: Path):
+    """A project with no setup of its own: the skills find the commands in the
+    repo and use the shipped table."""
+    _write(project, "AGENTS.md", AGENTS.replace("## Commands", "## Tooling"))
+    assert "models" not in wc.sections(AGENTS, 2)
+    assert _findings(project) == []
 
 
-# --- the models table ----------------------------------------------------------
+def test_no_claude_md_is_needed(project: Path):
+    (project / "CLAUDE.md").unlink()
+    assert _findings(project) == []
+
+
+@pytest.mark.parametrize("title", ["Commands", "Models"])
+def test_a_section_left_in_claude_md_is_reported(project: Path, title: str):
+    """No skill reads it there, so a table tuned in `CLAUDE.md` is silently
+    ignored -- which is worse than a finding."""
+    _write(project, "CLAUDE.md", f"@AGENTS.md\n\n## {title}\n\nold\n")
+    assert (
+        f"CLAUDE.md: `## {title}` is read from `AGENTS.md` now; move it there"
+        in _findings(project)
+    )
+
+
+# --- a project's own models table ----------------------------------------------
+
+NO_TABLE = "AGENTS.md: `## Models` has no table with a `Tier` or `Capability` header"
+
+
+def _models(project: Path, models: str) -> list[str]:
+    """The findings for ``AGENTS.md`` with ``models`` as its ``## Models``."""
+    _write(project, "AGENTS.md", AGENTS + "\n" + models)
+    return _findings(project)
+
+
+def test_a_full_project_table_passes(project: Path):
+    """Including the Copilot column's `—` cells: unmapped, not one model
+    mapped four times."""
+    assert _models(project, MODELS) == []
+
+
+@pytest.mark.parametrize("kept", ["Tier", "Capability"])
+def test_either_table_may_be_left_out(project: Path, kept: str):
+    """A table a project leaves out comes from the shipped one."""
+    head, providers = MODELS.split("### Providers")
+    section = head if kept == "Tier" else "## Models\n" + providers
+    assert _models(project, section) == []
+
+
+def test_a_models_section_with_no_table_is_reported(project: Path):
+    assert NO_TABLE in _models(project, "## Models\n\nWe use the defaults.\n")
+
+
+def test_a_table_inside_a_code_fence_is_not_read(project: Path):
+    fenced = "## Models\n\n```markdown\n" + MODELS.split("\n", 1)[1] + "```\n"
+    assert NO_TABLE in _models(project, fenced)
 
 
 def test_every_tier_row_is_required(project: Path):
-    _write(
+    findings = _models(
         project,
-        "CLAUDE.md",
-        MODELS.replace("| fix-review | sonnet | opus | medium | — |\n", ""),
+        MODELS.replace("| fix-review | standard | strong | medium | — |\n", ""),
     )
-    assert "CLAUDE.md: `## Models` table has no `fix-review` row" in _findings(project)
+    assert "AGENTS.md: `## Models` table has no `fix-review` row" in findings
 
 
-def test_a_model_off_the_order_line_is_rejected(project: Path):
-    _write(
-        project, "CLAUDE.md", MODELS.replace("| coding | sonnet |", "| coding | gpt |")
+def test_a_provider_model_in_the_tier_table_is_rejected(project: Path):
+    """A table from before capabilities, still naming a provider's model."""
+    findings = _models(
+        project, MODELS.replace("| coding | standard |", "| coding | sonnet |")
     )
-    assert "CLAUDE.md: `coding` floor `gpt` is not on the order line" in _findings(
-        project
+    assert (
+        "AGENTS.md: `coding` floor `sonnet` is not a capability "
+        "(fast, standard, strong, top)" in findings
     )
 
 
 def test_a_recommendation_below_its_floor_is_rejected(project: Path):
-    broken = MODELS.replace(
-        "| planning | opus | opus |", "| planning | opus | sonnet |"
+    findings = _models(
+        project,
+        MODELS.replace(
+            "| planning | strong | strong |", "| planning | strong | standard |"
+        ),
     )
-    _write(project, "CLAUDE.md", broken)
-    assert "CLAUDE.md: `planning` recommends `sonnet` below its floor" in _findings(
-        project
-    )
-
-
-# --- roadmap.md ----------------------------------------------------------------
+    assert "AGENTS.md: `planning` recommends `standard` below its floor" in findings
 
 
 def test_a_table_without_an_effort_column_is_rejected(project: Path):
@@ -267,40 +324,71 @@ def test_a_table_without_an_effort_column_is_rejected(project: Path):
         "|".join(cell for k, cell in enumerate(line.split("|")) if k != 4)
         if line.startswith("|")
         else line
-        for line in MODELS.splitlines()
+        for line in MODELS.split("### Providers")[0].splitlines()
     )
     assert "Effort" not in old_table
-    _write(project, "CLAUDE.md", old_table + "\n")
-    findings = _findings(project)
-    assert "CLAUDE.md: `## Models` table has no `Effort` column" in findings
-    assert not any("is not on the order line" in f for f in findings)
+    findings = _models(project, old_table + "\n")
+    assert "AGENTS.md: `## Models` table has no `Effort` column" in findings
+    assert not any("is not a capability" in f for f in findings)
 
 
 def test_an_effort_off_the_scale_is_rejected(project: Path):
-    _write(
+    findings = _models(
         project,
-        "CLAUDE.md",
         MODELS.replace(
-            "| coding | sonnet | opus | medium |", "| coding | sonnet | opus | huge |"
+            "| coding | standard | strong | medium |",
+            "| coding | standard | strong | huge |",
         ),
     )
     assert (
-        "CLAUDE.md: `coding` effort `huge` is not one of low, medium, high, xhigh, max"
-        in _findings(project)
+        "AGENTS.md: `coding` effort `huge` is not one of low, medium, high, xhigh, max"
+        in findings
     )
 
 
 def test_the_columns_are_read_by_header_not_position(project: Path):
     """Reordering the columns moves no value into the wrong check."""
+    tiers, providers = MODELS.split("### Providers")
     reordered = "\n".join(
         "|".join([cells[0], cells[1], cells[4], cells[2], cells[3], *cells[5:]])
         if line.startswith("|") and len(cells := line.split("|")) >= 6
         else line
-        for line in MODELS.splitlines()
+        for line in tiers.splitlines()
     )
     assert "| Tier | Effort | Floor |" in reordered
-    _write(project, "CLAUDE.md", reordered + "\n")
-    assert not any("CLAUDE.md" in f for f in _findings(project))
+    assert _models(project, reordered + "\n### Providers" + providers) == []
+
+
+def test_every_capability_row_is_required(project: Path):
+    findings = _models(project, MODELS.replace("| fast | haiku | — |\n", ""))
+    assert "AGENTS.md: `## Models` Capability table has no `fast` row" in findings
+
+
+def test_a_row_that_is_not_a_capability_is_rejected(project: Path):
+    findings = _models(project, MODELS.replace("| fast | haiku |", "| cheap | haiku |"))
+    assert (
+        "AGENTS.md: `## Models` Capability table has a `cheap` row, which is not "
+        "a capability (fast, standard, strong, top)" in findings
+    )
+
+
+def test_a_capability_table_with_no_provider_is_rejected(project: Path):
+    section = "## Models\n\n| Capability |\n|---|\n" + "".join(
+        f"| {c} |\n" for c in wc.CAPABILITIES
+    )
+    assert "AGENTS.md: `## Models` Capability table names no provider" in _models(
+        project, section
+    )
+
+
+def test_a_model_mapped_to_two_capabilities_is_rejected(project: Path):
+    """A skill maps the session's model back to a capability to compare it
+    with a floor; a model in two rows makes that ambiguous."""
+    findings = _models(project, MODELS.replace("| top | fable |", "| top | opus |"))
+    assert "AGENTS.md: `Claude Code` maps `opus` to both `strong` and `top`" in findings
+
+
+# --- roadmap.md ----------------------------------------------------------------
 
 
 def test_roadmap_needs_a_direction_section(project: Path):
@@ -676,22 +764,6 @@ def test_weak_spot_columns(project: Path):
 # --- regressions from the PR #133 review ---------------------------------------
 
 
-def test_models_order_line_without_a_parenthetical(project: Path):
-    _write(project, "CLAUDE.md", MODELS.replace(" (extend when one ships)", ""))
-    assert _findings(project) == []
-
-
-def test_models_section_without_an_order_line(project: Path):
-    without = MODELS.replace(
-        "Order, weakest first: haiku < sonnet < opus < fable (extend when one ships).",
-        "The tiers are below.",
-    )
-    _write(project, "CLAUDE.md", without)
-    assert "CLAUDE.md: `## Models` has no `weakest first:` order line" in _findings(
-        project
-    )
-
-
 def test_headings_inside_a_fenced_block_are_not_sections(project: Path):
     """A feature file quoting its own template must not gain phantom chunks."""
     fenced = FEATURE.replace(
@@ -990,7 +1062,7 @@ def test_every_fixed_path_reports_bad_bytes_rather_than_raising(
     findings = _findings(project)
     message = f"{rel}: cannot be read (UnicodeDecodeError)"
     assert message in findings
-    # One cause, one finding: CLAUDE.md is read by the fence, section and
+    # One cause, one finding: AGENTS.md is read by the fence, section and
     # model checks, so without de-duplication this reported three times.
     assert findings.count(message) == 1
 
