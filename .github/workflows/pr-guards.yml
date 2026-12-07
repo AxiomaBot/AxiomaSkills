@@ -15,7 +15,6 @@ name: PR guards (secrets & version bump)
 # before another PR took the same version on main is caught only by a fresh
 # run, so make this check required with "Require branches to be up to date
 # before merging" in main's branch protection.
-
 #
 # `next` is the integration branch of the redesign (deleted on release, issue
 # #34). Its PRs get the secret scan; the version-bump job skips itself there,

@@ -158,7 +158,7 @@ Every new plugin is a role or a team. Both start the same way:
 2. Add an entry to `.claude-plugin/marketplace.json` with
    `"source": "./plugins/<name>"`, the same `description`, and a `category`
    of `role` or `team`.
-3. `pytest -q`. `tests/test_marketplace.py` checks both of the above, so a
+3. `pytest -q`. `tests/test_marketplace.py` checks all of the above, so a
    half-finished addition fails by name rather than shipping broken.
 
 ### Adding a role

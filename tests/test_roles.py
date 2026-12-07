@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -75,10 +76,11 @@ def _plugins_of(kind: str) -> list[str]:
 
 
 def _h2_sections(text: str) -> list[tuple[str, str]]:
-    """(heading, body) for each `## ` heading, skipping fenced code."""
+    """(heading, body) for each `## ` heading, skipping fenced code and
+    comments: a heading that is commented out is not there."""
     sections: list[tuple[str, list[str]]] = []
     in_fence = False
-    for line in text.splitlines():
+    for line in COMMENT_RE.sub("", text).splitlines():
         if FENCE_RE.match(line):
             in_fence = not in_fence
         if not in_fence and line.startswith("## "):
@@ -89,9 +91,9 @@ def _h2_sections(text: str) -> list[tuple[str, str]]:
 
 
 def _is_empty(body: str) -> bool:
-    """Nothing written: blank, a comment, or the template's placeholder."""
-    body = COMMENT_RE.sub("", body).strip()
-    return not body or bool(PLACEHOLDER_RE.fullmatch(body))
+    """Nothing written: blank, or only comments and the template's
+    angle-bracket placeholders."""
+    return not PLACEHOLDER_RE.sub("", COMMENT_RE.sub("", body)).strip()
 
 
 def _frontmatter_list(path: Path, key: str) -> list[str]:
@@ -108,14 +110,20 @@ def _frontmatter_list(path: Path, key: str) -> list[str]:
     return []
 
 
-def _dependency_names(manifest: dict) -> list[str]:
-    """`dependencies` entries are a name or an object holding one; a name may
-    carry `@<marketplace>`."""
-    names = []
+def _dependencies(manifest: dict) -> list[tuple[str, str | None]]:
+    """(name, marketplace) for each `dependencies` entry. An entry is
+    `"name"`, `"name@marketplace"`, or an object with `name` and optionally
+    `marketplace`; the marketplace is None where the entry names none."""
+    found: list[tuple[str, str | None]] = []
     for dep in manifest.get("dependencies") or []:
-        name = dep.get("name", "") if isinstance(dep, dict) else str(dep)
-        names.append(name.split("@")[0])
-    return names
+        if isinstance(dep, dict):
+            name, marketplace = str(dep.get("name", "")), dep.get("marketplace")
+        else:
+            name, marketplace = str(dep), None
+        if "@" in name:
+            name, marketplace = name.split("@", 1)
+        found.append((name, marketplace))
+    return found
 
 
 # --- the rules -------------------------------------------------------------------
@@ -166,7 +174,10 @@ def role_problems(plugin_dir: Path) -> list[str]:
             f"has no agents/{name}.md, the agent used when the role is delegated to"
         )
     else:
-        preloaded = {s.split(":")[-1] for s in _frontmatter_list(agent, "skills")}
+        # A skill is named bare or as `<this plugin>:<skill>`.
+        preloaded = {
+            s.removeprefix(f"{name}:") for s in _frontmatter_list(agent, "skills")
+        }
         problems += [
             f"agents/{name}.md does not preload the `{skill}` skill in its "
             "`skills:` frontmatter"
@@ -193,7 +204,11 @@ def role_problems(plugin_dir: Path) -> list[str]:
     return problems
 
 
-def team_problems(plugin_dir: Path, categories: dict[str, str | None]) -> list[str]:
+def team_problems(
+    plugin_dir: Path,
+    categories: Mapping[str, str | None],
+    own_marketplace: str = "axioma-skills",
+) -> list[str]:
     """What keeps a plugin from being a team; empty when nothing does."""
     problems = []
 
@@ -214,14 +229,24 @@ def team_problems(plugin_dir: Path, categories: dict[str, str | None]) -> list[s
     manifest = json.loads(
         (plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
     )
-    dependencies = _dependency_names(manifest)
+    dependencies = _dependencies(manifest)
     if not dependencies:
         problems.append(
             "declares no `dependencies` in plugin.json; the roles a team "
             "spawns go there, so installing the team installs them"
         )
-    for dep in dependencies:
-        if categories.get(dep) not in {"role", "team"}:
+    for dep, marketplace in dependencies:
+        if marketplace not in {None, own_marketplace}:
+            # Claude Code installs a dependency from another marketplace only
+            # where the root marketplace allows it, so the team would install
+            # without it.
+            problems.append(
+                f"depends on `{dep}` from the marketplace `{marketplace}`; a "
+                "team's roles come from this one"
+            )
+        elif dep == plugin_dir.name:
+            problems.append("depends on itself")
+        elif categories.get(dep) not in {"role", "team"}:
             problems.append(
                 f"depends on `{dep}`, which is not a role or a team in this marketplace"
             )
@@ -345,8 +370,14 @@ def test_a_missing_heading_fails(heading: str):
 
 @pytest.mark.parametrize(
     "body",
-    ["", "   \n", "<!-- to do -->", "<What comes back,\nand in what form.>"],
-    ids=["blank", "whitespace", "comment", "placeholder"],
+    [
+        "",
+        "   \n",
+        "<!-- to do -->",
+        "<What comes back,\nand in what form.>",
+        "<One thing.>\n\n<Another.>",
+    ],
+    ids=["blank", "whitespace", "comment", "placeholder", "two placeholders"],
 )
 def test_an_empty_heading_fails(body: str):
     assert card_problems(_card(Returns=body)) == ["leaves `## Returns` empty"]
@@ -412,8 +443,55 @@ def test_a_role_without_its_agent_or_skills_fails(tmp_path: Path):
 
 
 def test_a_complete_team_passes(tmp_path: Path):
-    plugin = _make_team(tmp_path, ["coder", {"name": "checker@axioma-skills"}])
-    assert team_problems(plugin, {"coder": "role", "checker": "role"}) == []
+    dependencies = [
+        "coder",
+        "checker@axioma-skills",
+        {"name": "scribe", "marketplace": "axioma-skills", "version": "~1.0.0"},
+    ]
+    plugin = _make_team(tmp_path, dependencies)
+    categories = {"coder": "role", "checker": "role", "scribe": "team"}
+    assert team_problems(plugin, categories) == []
+
+
+def test_the_marketplace_a_team_is_checked_against_is_this_one():
+    marketplace = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    assert marketplace["name"] == "axioma-skills"
+
+
+def test_a_dependency_from_another_marketplace_or_on_itself_fails(tmp_path: Path):
+    dependencies = [
+        "coder@elsewhere",
+        {"name": "coder", "marketplace": "elsewhere"},
+        "crew",
+    ]
+    plugin = _make_team(tmp_path, dependencies)
+    elsewhere = (
+        "depends on `coder` from the marketplace `elsewhere`; a team's roles "
+        "come from this one"
+    )
+    assert team_problems(plugin, {"coder": "role", "crew": "team"}) == [
+        elsewhere,
+        elsewhere,
+        "depends on itself",
+    ]
+
+
+def test_a_commented_out_heading_is_not_a_section():
+    card = _card(Evals=None) + "<!--\n## Evals\n\nLater.\n-->\n"
+    assert card_problems(card) == ["has no `## Evals` section"]
+
+
+def test_a_skill_preloaded_under_another_plugins_name_fails(tmp_path: Path):
+    plugin = _make_role(tmp_path)
+    _write(
+        plugin / "agents" / "coder.md",
+        "---\nname: coder\nskills: coder:plan, other:build\n---\n",
+    )
+    assert role_problems(plugin) == [
+        "agents/coder.md does not preload the `build` skill in its "
+        "`skills:` frontmatter",
+        "agents/coder.md preloads `other:build`, which is not a skill of this plugin",
+    ]
 
 
 def test_a_team_that_declares_no_dependencies_fails(tmp_path: Path):
