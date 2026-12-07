@@ -3,6 +3,11 @@
 A personal marketplace of Claude Code plugins. One plugin per directory under
 `plugins/`, served from this repo by relative path.
 
+The repo is becoming a set of **roles** that can be called alone or combined
+into **teams** ([what those are](#roles-and-teams)). That work lands on the
+`next` branch and reaches `main` in one release, so `main`, which is what an
+install reads, still serves the plugins below until then.
+
 | Plugin | What it is |
 |--------|-----------|
 | [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Ten skills and two reviewer agents. [Operator's manual](plugins/agentic-workflow/README.md) |
@@ -82,12 +87,58 @@ plugin-qualified slash command or a backticked name followed by "skill"; a
 name written any other way is not seen. A name that is not this repo's to
 define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
 
+## Roles and teams
+
+Three layers, each built from the one before:
+
+| Layer | What it is |
+|-------|-----------|
+| Skills and scripts | One procedure each. |
+| Roles | A plugin that uses skills to do one job: `programmer`, `reviewer`, `project-manager`, `writer`. |
+| Teams | A plugin that routes work to roles: `programming-team`. |
+
+One plugin per role and one per team. A marketplace entry says which it is
+with `"category": "role"` or `"category": "team"`, and `tests/test_roles.py`
+holds the plugin to the rules for that kind.
+
+**A role** is a plugin that holds three things:
+
+- **Its skills.** These are what the main session runs when a person drives
+  the role. A subagent cannot ask the person a question, so anything attended
+  has to run this way.
+- **One agent definition, `agents/<role>.md`,** used when the role is
+  delegated to. Its `skills:` frontmatter preloads every skill of the plugin,
+  so the delegated role works from the same text as the attended one.
+- **A role card, `ROLE.md`.** One short file with seven fixed headings:
+  Purpose, Input, Returns, Skills, Tier, Never does, Evals. It is what a
+  person, a team or another role reads to decide whether to call the role and
+  what to hand it. The template is
+  [`templates/role-card.md`](templates/role-card.md).
+
+**A team** is a plugin with one orchestrating skill and no agent of its own.
+The skill runs in the main session and spawns roles as subagents. The roles it
+needs are declared as `dependencies` in its `plugin.json`, so installing the
+team installs them. Claude Code lets subagents nest three layers below the
+main conversation by default, which is enough for a team that is itself called
+by another team.
+
+**Nothing is shared between plugins at run time.** A skill can read files only
+from its own plugin (`${CLAUDE_PLUGIN_ROOT}`), and there is no `core` plugin.
+So every file has one plugin that owns it. When a second plugin needs the same
+file, it ships its own copy, and a row in the parametrised test at the top of
+`tests/test_bundled_copies.py` holds the copies byte for byte equal.
+
 ## Layout
 
 ```
-.claude-plugin/marketplace.json   the index — lists every ./plugins/<name>
+.claude-plugin/marketplace.json   the index — lists every ./plugins/<name>,
+                                  and whether it is a role or a team
 plugins/<name>/                   one plugin; everything here ships to consumers
   .claude-plugin/plugin.json      its own name, version and description
+  ROLE.md                         a role's card
+  skills/<skill>/SKILL.md         a role's skills, or a team's one
+  agents/<name>.md                a role's agent
+templates/role-card.md            what a new role card is copied from
 tests/                            covers the bundled scripts, this layout, and the
                                   skill and agent files (test_structure.py)
 fixture/                          a toy project for smoke-testing a skill change
@@ -100,12 +151,36 @@ root, because everything inside `plugins/<name>/` is copied to every consumer.
 
 ## Adding a plugin
 
+Every new plugin is a role or a team. Both start the same way:
+
 1. Create `plugins/<name>/.claude-plugin/plugin.json` with `name`, `version`
    and `description`. The `name` must equal the directory name.
 2. Add an entry to `.claude-plugin/marketplace.json` with
-   `"source": "./plugins/<name>"`.
-3. `pytest -q`. `tests/test_marketplace.py` checks both of the above, so a
+   `"source": "./plugins/<name>"`, the same `description`, and a `category`
+   of `role` or `team`.
+3. `pytest -q`. `tests/test_marketplace.py` checks all of the above, so a
    half-finished addition fails by name rather than shipping broken.
+
+### Adding a role
+
+1. Write its skills under `skills/<skill>/SKILL.md`.
+2. Write `agents/<name>.md`, named after the role, with every one of those
+   skills on its `skills:` line (`skills: [plan, build]`; frontmatter here is
+   one `key: value` per line).
+3. Copy `templates/role-card.md` to `ROLE.md` and fill in every section. List
+   each skill under `## Skills` by its backticked name.
+4. `pytest -q`. `tests/test_roles.py` fails a role with no skills, no agent
+   named after it, a skill the agent does not preload or the card does not
+   list, and a card that lacks a heading, adds one, or leaves one empty.
+
+### Adding a team
+
+1. Write its one skill, the orchestrator, under `skills/<skill>/SKILL.md`. It
+   names the role agents it spawns as `<role>:<role>`.
+2. List those roles under `dependencies` in `plugin.json`, by plugin name.
+3. `pytest -q`. `tests/test_roles.py` fails a team with more or fewer than one
+   skill, an agent of its own, no dependencies, or a dependency that is not a
+   role or a team in this marketplace.
 
 A plugin can bundle more than skills and agents — hooks, MCP servers, LSP
 servers and output styles all load by directory convention, and `plugin.json`
@@ -120,3 +195,5 @@ is nothing to do. With no pin, that version is the only signal a consumer's
 machine gets that anything changed, so a release without a bump silently does
 not ship. A PR into `main` that changes a file under `plugins/<name>/` without
 changing that plugin's `version` fails CI (`scripts/check_version_bump.py`).
+A PR into `next` is not held to that: the integration branch sets its versions
+once, when it is released.

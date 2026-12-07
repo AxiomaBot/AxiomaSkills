@@ -15,10 +15,14 @@ name: PR guards (secrets & version bump)
 # before another PR took the same version on main is caught only by a fresh
 # run, so make this check required with "Require branches to be up to date
 # before merging" in main's branch protection.
+#
+# `next` is the integration branch of the redesign (deleted on release, issue
+# #34). Its PRs get the secret scan; the version-bump job skips itself there,
+# and a skipped check counting as passing is what is wanted on that branch.
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, next]
     # `edited` is for a PR retargeted to main from another branch, which
     # otherwise gets no run until its next push. The jobs run in full on
     # every edit, title and body included: a job skipped on an edit would post
@@ -73,7 +77,7 @@ jobs:
   version-bump:
     name: Plugin version bumped
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && github.event.pull_request.base.ref == 'main'
     steps:
       # The PR head itself, not GitHub's merge commit, with enough history to
       # find the merge base with main. By its pull ref rather than its SHA, so

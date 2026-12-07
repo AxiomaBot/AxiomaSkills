@@ -8,11 +8,13 @@ name: CI
 # Deterministic and free: no job here calls a model. Whether a skill triggers
 # on the right prompt is behaviour, and belongs to the local evals.
 
+# `next` is the integration branch of the roles-and-teams redesign: its PRs
+# target it, not main, and it is deleted when it is released (issue #34).
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
-    branches: [main]
+    branches: [main, next]
 
 permissions:
   contents: read
