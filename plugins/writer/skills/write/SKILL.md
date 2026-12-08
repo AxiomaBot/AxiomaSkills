@@ -1,6 +1,6 @@
 ---
 name: write
-description: Write, rewrite or summarise prose in a plain, honest, peer-to-peer voice. Use when the words matter and the reader is a person - an evidence or work record, an analysis note, a report section, a CV or cover-letter paragraph, a summary, an orientation, an email that must read as human. Takes the job (write / rewrite / summarise), the source or draft, the genre, and optionally the author and where to write the result, and asks for what is missing. Reads a project's writing-style.md if one exists and applies it on top of its built-in method.
+description: The attended entry to the writer role, run when a person types /writer:write. Writes, rewrites or summarises prose in a plain, honest, peer-to-peer voice, and asks for the job, the source or draft and the genre when they are missing. When you decide on your own that a text needs the writer, delegate to the writer agent instead of loading this skill.
 argument-hint: "[write|rewrite|summarise] [source or draft] [genre] [author] [output path]"
 ---
 

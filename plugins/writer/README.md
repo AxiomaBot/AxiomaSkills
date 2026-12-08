@@ -28,6 +28,8 @@ Both entries take the same input:
 - **genre** — record/narrative, analysis, persuasive record, reference/orientation, or
   correspondence (it infers one if you don't say).
 - **author** (optional) — whose voice this is, for the register test.
+- **audience** (optional) — who reads it; a peer in the same field if you don't say.
+- **length** (optional) — a word budget.
 - **output** (optional) — a path to write the result to.
 
 Attended, run the skill in the main session. It asks for whatever you left out:
