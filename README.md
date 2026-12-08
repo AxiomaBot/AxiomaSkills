@@ -203,14 +203,16 @@ Every new plugin is a role or a team. Both start the same way:
 ### Adding a team
 
 1. Write its one skill, the orchestrator, under `skills/<skill>/SKILL.md`. It
-   names the role agents it spawns as `<role>:<role>`.
-2. List those roles under `dependencies` in `plugin.json`, by plugin name.
+   names the role agents it spawns as `<role>:<role>`, and a team it calls by
+   its skill, as the `<team>:<skill>` skill or `/<team>:<skill>`.
+2. List those roles and teams under `dependencies` in `plugin.json`, by
+   plugin name.
 3. `pytest -q`. `tests/test_roles.py` fails a team with more or fewer than one
    skill, an agent of its own, no dependencies, or a dependency that is not a
    role or a team in this marketplace. `tests/test_structure.py` fails a team
    whose skill spawns a role that has no agent file or is not in
-   `dependencies`, declares a role it never spawns, or names a tier that is
-   not in the models table.
+   `dependencies`, declares a role it never spawns or a team it never names,
+   or names a tier that is not in the models table.
 
 A plugin can bundle more than skills and agents — hooks, MCP servers, LSP
 servers and output styles all load by directory convention, and `plugin.json`

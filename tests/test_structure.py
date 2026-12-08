@@ -35,12 +35,17 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from test_roles import _dependencies, _plugins_of
+
+# The one import of one test module from another: what a team is, and how its
+# `dependencies` read, are defined once, in test_roles.py. It resolves because
+# pytest's default `prepend` import mode, and mypy run on one file, put tests/
+# on the path; `--import-mode=importlib` would break it.
+from test_roles import _categories, _dependencies, _plugins_of
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGINS = REPO / "plugins"
@@ -658,9 +663,16 @@ def test_each_report_opens_with_its_header_and_is_posted_verbatim():
 # `x` is taken as `x:x`, since a role's agent is named after it. Agents in
 # EXTERNAL_AGENTS are built in, not roles, and are left out.
 #
+# A team may also depend on another team (test_roles.py allows it), which has
+# no agent to spawn: its skill is run instead. So a dependency whose category
+# is `team` is held to being named with its plugin, in section 3's skill or
+# command phrasings: the `crew:run` skill, or `/crew:run`. That the skill
+# exists is section 3's check. A dependency that is neither a role nor a team
+# is test_roles.py's to fail, and is left alone here.
+#
 # The tiers a team names are read in these phrasings, the ones the shipped
 # orchestrators use (auto-chunk and pr-review, which the first team is written
-# from), across a line break as prose wraps:
+# from), in any case and across a line break as prose wraps:
 #
 #   **Tier:** coding (floor scoped)       the skill's own tier, and its floor
 #   (floor scoped, recommended everyday   a floor and a recommendation
@@ -687,13 +699,15 @@ NOT_TIERS = {
 _TIER_WORD = r"[a-z]+(?:-[a-z]+)*"
 _TIER = rf"{_TIER_WORD}(?:\s+review)?"
 TIER_PHRASES = (
-    re.compile(r"\*\*Tier:\*\*\s+`?([A-Za-z][A-Za-z -]*?)`?\s*(?=[(,.;:—]|$)", re.M),
-    re.compile(rf"\(floor\s+`?({_TIER_WORD})`?"),
-    re.compile(rf"\(floor\s+`?{_TIER_WORD}`?,\s+recommended\s+`?({_TIER_WORD})`?"),
-    re.compile(rf"\b[Tt]he\s+({_TIER})\s+tier\b"),
-    re.compile(rf"\b[Tt]he\s+({_TIER})\s+recommendation\b"),
-    re.compile(rf"\bon\s+the\s+({_TIER})\s+model\b"),
-    re.compile(rf"\b[Tt]he\s+({_TIER_WORD})\s+capability\b"),
+    re.compile(r"\*\*Tier:\*\*\s+`?([a-z][a-z -]*?)`?\s*(?=[(,.;:—]|$)", re.M | re.I),
+    re.compile(rf"\(floor\s+`?({_TIER_WORD})`?", re.I),
+    re.compile(
+        rf"\(floor\s+`?{_TIER_WORD}`?,\s+recommended\s+`?({_TIER_WORD})`?", re.I
+    ),
+    re.compile(rf"\bthe\s+({_TIER})\s+tier\b", re.I),
+    re.compile(rf"\bthe\s+({_TIER})\s+recommendation\b", re.I),
+    re.compile(rf"\bon\s+the\s+({_TIER})\s+model\b", re.I),
+    re.compile(rf"\bthe\s+({_TIER_WORD})\s+capability\b", re.I),
 )
 
 STAMP = REPO / "scripts" / "stamp_models.py"
@@ -729,46 +743,74 @@ def _tiers_named(text: str) -> list[str]:
     return list(found)
 
 
+def _plugins_run(text: str) -> set[str]:
+    """The plugins whose skills the text names with their plugin, in section
+    3's phrasings: the `p:s` skill, or `/p:s`."""
+    named = {
+        n.partition(":")[0]
+        for group in SKILL_PROSE_RE.findall(text)
+        for n in _names(group)
+        if ":" in n
+    }
+    return named | {plugin for plugin, _ in QUALIFIED_RE.findall(text)}
+
+
 def team_routing_problems(
-    plugin_dir: Path,
+    skills: Sequence[Path],
+    manifest: dict,
     agents_by_plugin: Mapping[str, frozenset[str]],
+    categories: Mapping[str, str | None],
     table: Collection[str],
 ) -> list[str]:
-    """Where a team's skill, its `dependencies` and the models table
-    disagree; empty when they agree. ``table`` holds the tier and capability
-    names as `_tier_key` writes them."""
-    text = "\n".join(
-        p.read_text(encoding="utf-8")
-        for p in sorted(plugin_dir.glob("skills/*/SKILL.md"))
-    )
-    manifest = json.loads(
-        (plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
-    )
+    """Where a team's skill files, its parsed plugin.json and the models
+    table disagree; empty when they agree. ``categories`` is each plugin's
+    marketplace `category`; ``table`` holds the tier and capability names as
+    `_tier_key` writes them."""
+    text = "\n".join(p.read_text(encoding="utf-8") for p in skills)
     problems: list[str] = []
 
-    spawned: dict[str, None] = {}
+    spawned: set[str] = set()
+    found: dict[str, str] = {}  # each role whose agent exists: the first ref
     for ref in dict.fromkeys(_agents_named(text)):
         if ref in EXTERNAL_AGENTS:
             continue
         role, _, agent = ref.rpartition(":")
+        bare = not role
         role = role or agent
-        spawned[role] = None
-        if agent not in agents_by_plugin.get(role, frozenset()):
-            problems.append(
-                f"spawns `{ref}`, but there is no plugins/{role}/agents/{agent}.md"
+        spawned.add(role)
+        if agent in agents_by_plugin.get(role, frozenset()):
+            found.setdefault(role, ref)
+            continue
+        read_as = f", read as `{role}:{agent}`" if bare else ""
+        problem = (
+            f"spawns `{ref}`{read_as}, but there is no plugins/{role}/agents/{agent}.md"
+        )
+        # A bare name that is another plugin's agent: say whose, since the
+        # `x:x` reading above is not what the author meant.
+        owners = sorted(p for p, a in agents_by_plugin.items() if agent in a)
+        if bare and owners:
+            problem += f"; `{agent}` is an agent of " + ", ".join(
+                f"`{owner}`" for owner in owners
             )
+        problems.append(problem)
 
     declared = dict.fromkeys(name for name, _ in _dependencies(manifest))
     problems += [
-        f"spawns the `{role}` role, which `dependencies` in plugin.json does "
-        "not declare"
-        for role in spawned
+        f"spawns `{ref}`, but `dependencies` in plugin.json does not declare `{role}`"
+        for role, ref in found.items()
         if role not in declared
     ]
     problems += [
-        f"declares `{role}` in `dependencies`, but its skill never spawns it"
-        for role in declared
-        if role not in spawned
+        f"declares the role `{dep}` in `dependencies`, but its skill never spawns it"
+        for dep in declared
+        if categories.get(dep) == "role" and dep not in spawned
+    ]
+    run = _plugins_run(text)
+    problems += [
+        f"declares the team `{dep}` in `dependencies`, but its skill never runs "
+        f"one of its skills by name (the `{dep}:<skill>` skill, or `/{dep}:<skill>`)"
+        for dep in declared
+        if categories.get(dep) == "team" and dep not in run
     ]
 
     problems += [
@@ -783,8 +825,12 @@ def team_routing_problems(
 # No team exists yet, so pytest reports this one as skipped until the first.
 @pytest.mark.parametrize("name", _plugins_of("team"))
 def test_every_team_spawns_what_it_declares_at_tiers_the_table_has(name: str):
+    skills = [p for p in _skill_files() if _parts(p)[:2] == ("plugins", name)]
+    manifest = json.loads(
+        (PLUGINS / name / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
     problems = team_routing_problems(
-        PLUGINS / name, _agents_by_plugin(), _table_names()
+        skills, manifest, _agents_by_plugin(), _categories(), _table_names()
     )
     assert not problems, f"plugins/{name}: " + "; ".join(problems)
 
@@ -833,19 +879,37 @@ def test_an_unknown_tier_is_caught(text: str, name: str):
 
 
 @pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        (
+            "**Tier:** fix-review (floor scoped, recommended everyday — disagreeing",
+            ["fix-review", "scoped", "everyday"],
+        ),
+        ("**Tier:** Frontier, high effort", ["frontier"]),
+        ("the security review tier's", ["security review"]),
+        ("The Security-Review tier", ["security-review"]),
+        ("on the Planning model", ["planning"]),
+        ("(Floor Everyday)", ["everyday"]),
+    ],
+)
+def test_a_known_tier_is_found_and_passes(text: str, names: list[str]):
+    """The scan must find the tier, in any case, so that a pass means a
+    name was checked against the table rather than that none was seen."""
+    assert _tiers_named(text) == names
+    assert all(_tier_key(n) in _table_names() for n in names)
+
+
+@pytest.mark.parametrize(
     "text",
     [
-        "**Tier:** fix-review (floor scoped, recommended everyday — disagreeing",
-        "**Tier:** frontier, high effort",
-        "the security review tier's",
-        "the Security-Review tier",
         "spawn on the next capability down",
         "the recommended capability",
+        "The Same tier as the planner",
         "`build` on the build model",
     ],
 )
-def test_a_known_tier_or_a_word_that_is_not_one_passes(text: str):
-    assert all(_tier_key(n) in _table_names() for n in _tiers_named(text)), text
+def test_a_word_that_is_not_a_tier_is_not_read_as_one(text: str):
+    assert _tiers_named(text) == []
 
 
 # The sample team below routes to two roles, `coder` and `checker`, in the
@@ -894,12 +958,22 @@ def _sample_team(
     return team
 
 
-def _sample_problems(team: Path) -> list[str]:
+def _sample_problems(team: Path, teams: tuple[str, ...] = ()) -> list[str]:
+    """The check on the sample, with every plugin under ``root`` that has an
+    agent taken as a role and each of ``teams`` as a team. ``tmp_path`` is
+    not a git checkout, so here the files are found with glob."""
     agents: dict[str, set[str]] = {}
     for path in team.parent.glob("*/agents/*.md"):
         agents.setdefault(path.parent.parent.name, set()).add(path.stem)
-    by_plugin = {k: frozenset(v) for k, v in agents.items()}
-    return team_routing_problems(team, by_plugin, _table_names())
+    categories: dict[str, str | None] = dict.fromkeys(agents, "role")
+    categories |= dict.fromkeys(teams, "team")
+    return team_routing_problems(
+        sorted(team.glob("skills/*/SKILL.md")),
+        json.loads((team / ".claude-plugin" / "plugin.json").read_text()),
+        {k: frozenset(v) for k, v in agents.items()},
+        categories,
+        _table_names(),
+    )
 
 
 def test_a_team_whose_skill_dependencies_and_tiers_agree_passes(tmp_path: Path):
@@ -930,11 +1004,25 @@ def test_a_spawned_role_with_no_agent_file_fails(tmp_path: Path):
     ]
 
 
+def test_a_bare_name_that_is_another_plugins_agent_says_whose(tmp_path: Path):
+    """A bare `quality-reviewer` is read as a role of that name; the problem
+    says so, and names the plugin the agent belongs to."""
+    _write_sample(tmp_path / "workflow" / "agents" / "quality-reviewer.md", "x")
+    skill = SAMPLE_SKILL.replace("`checker:checker`", "`quality-reviewer`")
+    team = _sample_team(tmp_path, ["coder", "checker"], skill)
+    assert _sample_problems(team) == [
+        "spawns `quality-reviewer`, read as `quality-reviewer:quality-reviewer`, "
+        "but there is no plugins/quality-reviewer/agents/quality-reviewer.md; "
+        "`quality-reviewer` is an agent of `workflow`",
+        "declares the role `checker` in `dependencies`, but its skill never spawns it",
+    ]
+
+
 def test_a_spawned_role_the_team_does_not_declare_fails(tmp_path: Path):
     team = _sample_team(tmp_path, ["coder"])
     assert _sample_problems(team) == [
-        "spawns the `checker` role, which `dependencies` in plugin.json does "
-        "not declare"
+        "spawns `checker:checker`, but `dependencies` in plugin.json does not "
+        "declare `checker`"
     ]
 
 
@@ -943,7 +1031,30 @@ def test_a_declared_role_the_team_never_spawns_fails(tmp_path: Path):
         tmp_path, ["coder", "checker", "scribe"], roles=("coder", "checker", "scribe")
     )
     assert _sample_problems(team) == [
-        "declares `scribe` in `dependencies`, but its skill never spawns it"
+        "declares the role `scribe` in `dependencies`, but its skill never spawns it"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4. Hand the merged change to the `shipping:ship` skill.\n",
+        "4. Then run `/shipping:ship` on the merged change.\n",
+    ],
+)
+def test_a_team_that_runs_a_team_it_declares_passes(tmp_path: Path, line: str):
+    """A team has no agent to spawn, so a team dependency is held to having
+    one of its skills named with its plugin instead."""
+    team = _sample_team(tmp_path, ["coder", "checker", "shipping"], SAMPLE_SKILL + line)
+    assert _sample_problems(team, teams=("shipping",)) == []
+
+
+def test_a_declared_team_the_skill_never_runs_fails(tmp_path: Path):
+    team = _sample_team(tmp_path, ["coder", "checker", "shipping"])
+    assert _sample_problems(team, teams=("shipping",)) == [
+        "declares the team `shipping` in `dependencies`, but its skill never runs "
+        "one of its skills by name (the `shipping:<skill>` skill, or "
+        "`/shipping:<skill>`)"
     ]
 
 
