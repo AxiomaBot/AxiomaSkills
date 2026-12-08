@@ -5,7 +5,7 @@ argument-hint: "[optional: paste a review report — omit to self-fetch both fro
 
 # Address the PR reviews
 
-**Tier:** fix-review (floor standard, recommended strong — disagreeing with a
+**Tier:** fix-review (floor scoped, recommended everyday — disagreeing with a
 reviewer on evidence needs judgment). Stop if this session is below the floor;
 never switch the session down. The floor, and the model each capability maps to
 on this harness, are in `AGENTS.md` → Models, else

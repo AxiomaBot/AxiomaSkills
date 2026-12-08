@@ -130,8 +130,8 @@ file, it ships its own copy, and a row in the parametrised test at the top of
 
 ## Models
 
-A skill, an agent and a role card name a **capability** — `fast`,
-`standard`, `strong`, `top` — and a reasoning effort, never a provider's
+A skill, an agent and a role card name a **capability** — `bulk`,
+`scoped`, `everyday`, `frontier` — and a reasoning effort, never a provider's
 model, so the same text runs on Claude Code and on GitHub Copilot. The one
 table that maps a capability to a model, with a column per provider, is
 [`plugins/agentic-workflow/reference/models.md`](plugins/agentic-workflow/reference/models.md).
@@ -144,7 +144,7 @@ instead.
 Some harnesses honour only a model written in the agent file, so every agent
 carries `model:` and `effort:` in its frontmatter. Neither is written by hand:
 the agent declares its tier once, in a `<!-- tier: ... -->` line in its body
-(a task tier such as `security review`, or a capability such as `strong, high
+(a task tier such as `security review`, or a capability such as `everyday, high
 effort`), and `scripts/stamp_models.py` writes the two lines from the table.
 `tests/test_models.py` fails an agent whose lines disagree with the table, and
 any file under `plugins/`, `fixture/` or `templates/` that names a provider's

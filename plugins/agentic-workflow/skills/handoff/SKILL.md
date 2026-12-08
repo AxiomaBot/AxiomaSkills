@@ -5,7 +5,7 @@ argument-hint: <feature> <chunk>
 
 # Hand off a chunk
 
-**Tier:** coding (floor standard) — stop if this session is below it; never
+**Tier:** coding (floor scoped) — stop if this session is below it; never
 switch the session down. The floor, and the model each capability maps to
 on this harness, are in `AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`.

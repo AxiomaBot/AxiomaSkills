@@ -7,7 +7,7 @@ tier has one, ``effort:`` in its frontmatter -- and neither is written by
 hand. An agent declares its tier once, in a comment line in its body:
 
     <!-- tier: security review -->       a tier row of the table
-    <!-- tier: strong, high effort -->    a capability, and optionally an effort
+    <!-- tier: everyday, high effort -->    a capability, and optionally an effort
 
 A tier row resolves to its Recommended capability and its Effort. The
 capability becomes a model through the ``Claude Code`` column of the

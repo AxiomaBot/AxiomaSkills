@@ -5,7 +5,7 @@ argument-hint: "[PR number — omit to resolve the open PR for this branch] [--m
 
 # PR review — code quality + security
 
-**Tier:** coding (floor standard) — stop if this session is below it, and
+**Tier:** coding (floor scoped) — stop if this session is below it, and
 never switch the session down. Spawn the quality reviewer on the
 quality-review tier's recommended capability and effort, and the security
 reviewer on the security-review tier's (`AGENTS.md` → Models, else

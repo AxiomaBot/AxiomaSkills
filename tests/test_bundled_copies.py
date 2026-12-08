@@ -35,7 +35,7 @@ PLUGIN = REPO / "plugins" / "agentic-workflow"
 MODELS_REFERENCE = PLUGIN / "reference" / "models.md"
 
 # The one row distinctive enough to find a stray copy of the table by.
-TABLE_FINGERPRINT = "| security review | strong | top |"
+TABLE_FINGERPRINT = "| security review | everyday | frontier |"
 
 # Where the tier table may legitimately appear: its single source only.
 TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md"}

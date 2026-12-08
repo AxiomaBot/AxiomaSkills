@@ -342,7 +342,7 @@ def _card(**changes: str | None) -> str:
         heading: f"Something about {heading.lower()}." for heading in CARD_HEADINGS
     }
     bodies["Skills"] = "- `plan`: plans.\n- `build`: builds."
-    bodies["Tier"] = "strong, medium effort."
+    bodies["Tier"] = "everyday, medium effort."
     out = ["# coder", ""]
     for heading in CARD_HEADINGS:
         body = changes.get(heading, bodies[heading])
@@ -424,8 +424,8 @@ def test_text_that_merely_mentions_a_placeholder_is_not_empty():
 @pytest.mark.parametrize(
     ("tier", "ok"),
     [
-        ("strong, medium effort.", True),
-        ("Top for the security pass, standard otherwise.", True),
+        ("everyday, medium effort.", True),
+        ("Frontier for the security pass, scoped otherwise.", True),
         ("The best model available.", False),
         ("Whatever the session runs on.", False),
     ],

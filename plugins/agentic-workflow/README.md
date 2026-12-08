@@ -639,7 +639,7 @@ that has no table of its own. **That file is the single source for the
 tiers, and it is deliberately not reproduced here** — hand-kept copies are
 exactly how a floor drifts from the method. Read it there.
 
-It names models by **capability** — `fast < standard < strong < top` — never
+It names models by **capability** — `bulk < scoped < everyday < frontier` — never
 by a provider's model name, so the same table, chunk files and skill text
 hold on any harness. Its *Providers* table is the one place a capability
 becomes a model, with a column per harness. A skill maps the capability it

@@ -94,7 +94,7 @@ STATUSES = ("idea", "outlined", "planned", "building", "built", "done")
 FOLDER_STATUSES = STATUSES[2:]
 """Statuses at which ``docs/features/<slug>/`` must exist."""
 
-CAPABILITIES = ("fast", "standard", "strong", "top")
+CAPABILITIES = ("bulk", "scoped", "everyday", "frontier")
 """Model capabilities, weakest first (``reference/models.md``).
 
 A floor or a recommendation names one of these, never a provider's model: the

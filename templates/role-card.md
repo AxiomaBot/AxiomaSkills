@@ -32,8 +32,8 @@ skill is listed, and nothing is listed that is not there.>
 
 ## Tier
 
-<The capability and reasoning effort the role runs at, such as "strong,
-medium effort". Name a capability (fast, standard, strong, top), never a
+<The capability and reasoning effort the role runs at, such as "everyday,
+medium effort". Name a capability (bulk, scoped, everyday, frontier), never a
 provider's model: the models table maps one to the other.>
 
 ## Never does

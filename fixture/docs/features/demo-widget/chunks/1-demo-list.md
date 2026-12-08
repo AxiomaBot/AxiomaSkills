@@ -58,4 +58,4 @@ Expose the stored widgets to a demo caller through `demo_list()`, gated by
 
 (none)
 
-Build model: strong — the coding recommendation; it has invariants, so not mechanical
+Build model: everyday — the coding recommendation; it has invariants, so not mechanical

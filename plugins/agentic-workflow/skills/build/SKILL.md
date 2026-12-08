@@ -5,7 +5,7 @@ argument-hint: <feature> <chunk>
 
 # Build a chunk
 
-**Tier:** coding (floor standard). The chunk file ends with a `Build model:`
+**Tier:** coding (floor scoped). The chunk file ends with a `Build model:`
 line naming a capability — stop if this session is below **that** capability
 (or the floor), comparing through the Providers table (`AGENTS.md` → Models,
 else `${CLAUDE_PLUGIN_ROOT}/reference/models.md`); never switch the session

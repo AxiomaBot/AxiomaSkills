@@ -5,7 +5,7 @@ argument-hint: <feature> <chunk>
 
 # Auto-chunk — one chunk, start to merge
 
-**Tier:** coding (floor standard). You are a pure orchestrator: the skills
+**Tier:** coding (floor scoped). You are a pure orchestrator: the skills
 do the work, you sequence them and apply the gates. Every spawned agent gets
 its tier's model and effort explicitly (`AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`): the

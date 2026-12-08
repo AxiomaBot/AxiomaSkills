@@ -41,20 +41,20 @@ MODELS = """\
 
 | Tier | Floor | Recommended | Effort | Go one up when |
 |------|-------|-------------|--------|----------------|
-| planning | strong | strong | high | — |
-| coding | standard | strong | medium | — |
-| fix-review | standard | strong | medium | — |
-| quality review | standard | strong | high | — |
-| security review | strong | top | high | — |
+| planning | everyday | everyday | high | — |
+| coding | scoped | everyday | medium | — |
+| fix-review | scoped | everyday | medium | — |
+| quality review | scoped | everyday | high | — |
+| security review | everyday | frontier | high | — |
 
 ### Providers
 
 | Capability | Claude Code | GitHub Copilot |
 |------------|-------------|----------------|
-| top | fable | — |
-| strong | opus | — |
-| standard | sonnet | — |
-| fast | haiku | — |
+| frontier | fable | — |
+| everyday | opus | — |
+| scoped | sonnet | — |
+| bulk | haiku | — |
 """
 """A project's own ``## Models``, appended to ``AGENTS.md`` by the tests that
 exercise it. The passing project has none: the shipped table applies."""
@@ -313,7 +313,7 @@ def test_backticked_tier_names_are_read(project: Path):
 def test_every_tier_row_is_required(project: Path):
     findings = _models(
         project,
-        MODELS.replace("| fix-review | standard | strong | medium | — |\n", ""),
+        MODELS.replace("| fix-review | scoped | everyday | medium | — |\n", ""),
     )
     assert "AGENTS.md: `## Models` table has no `fix-review` row" in findings
 
@@ -321,11 +321,11 @@ def test_every_tier_row_is_required(project: Path):
 def test_a_provider_model_in_the_tier_table_is_rejected(project: Path):
     """A table from before capabilities, still naming a provider's model."""
     findings = _models(
-        project, MODELS.replace("| coding | standard |", "| coding | sonnet |")
+        project, MODELS.replace("| coding | scoped |", "| coding | sonnet |")
     )
     assert (
         "AGENTS.md: `coding` floor `sonnet` is not a capability "
-        "(fast, standard, strong, top)" in findings
+        "(bulk, scoped, everyday, frontier)" in findings
     )
 
 
@@ -333,10 +333,10 @@ def test_a_recommendation_below_its_floor_is_rejected(project: Path):
     findings = _models(
         project,
         MODELS.replace(
-            "| planning | strong | strong |", "| planning | strong | standard |"
+            "| planning | everyday | everyday |", "| planning | everyday | scoped |"
         ),
     )
-    assert "AGENTS.md: `planning` recommends `standard` below its floor" in findings
+    assert "AGENTS.md: `planning` recommends `scoped` below its floor" in findings
 
 
 def test_a_table_without_an_effort_column_is_rejected(project: Path):
@@ -357,8 +357,8 @@ def test_an_effort_off_the_scale_is_rejected(project: Path):
     findings = _models(
         project,
         MODELS.replace(
-            "| coding | standard | strong | medium |",
-            "| coding | standard | strong | huge |",
+            "| coding | scoped | everyday | medium |",
+            "| coding | scoped | everyday | huge |",
         ),
     )
     assert (
@@ -381,15 +381,15 @@ def test_the_columns_are_read_by_header_not_position(project: Path):
 
 
 def test_every_capability_row_is_required(project: Path):
-    findings = _models(project, MODELS.replace("| fast | haiku | — |\n", ""))
-    assert "AGENTS.md: `## Models` Capability table has no `fast` row" in findings
+    findings = _models(project, MODELS.replace("| bulk | haiku | — |\n", ""))
+    assert "AGENTS.md: `## Models` Capability table has no `bulk` row" in findings
 
 
 def test_a_row_that_is_not_a_capability_is_rejected(project: Path):
-    findings = _models(project, MODELS.replace("| fast | haiku |", "| cheap | haiku |"))
+    findings = _models(project, MODELS.replace("| bulk | haiku |", "| cheap | haiku |"))
     assert (
         "AGENTS.md: `## Models` Capability table has a `cheap` row, which is not "
-        "a capability (fast, standard, strong, top)" in findings
+        "a capability (bulk, scoped, everyday, frontier)" in findings
     )
 
 
@@ -405,8 +405,13 @@ def test_a_capability_table_with_no_provider_is_rejected(project: Path):
 def test_a_model_mapped_to_two_capabilities_is_rejected(project: Path):
     """A skill maps the session's model back to a capability to compare it
     with a floor; a model in two rows makes that ambiguous."""
-    findings = _models(project, MODELS.replace("| top | fable |", "| top | opus |"))
-    assert "AGENTS.md: `Claude Code` maps `opus` to both `strong` and `top`" in findings
+    findings = _models(
+        project, MODELS.replace("| frontier | fable |", "| frontier | opus |")
+    )
+    assert (
+        "AGENTS.md: `Claude Code` maps `opus` to both `everyday` and `frontier`"
+        in findings
+    )
 
 
 # --- roadmap.md ----------------------------------------------------------------

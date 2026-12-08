@@ -5,7 +5,7 @@ argument-hint: init | detail <feature> | refine <new goal or change>
 
 # Roadmap — develop and maintain the plan
 
-**Tier:** planning (floor strong) — stop if this session is below it; never
+**Tier:** planning (floor everyday) — stop if this session is below it; never
 switch the session down. The floor, and the model each capability maps to
 on this harness, are in `AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`. Recommend one capability up for an `init` or
