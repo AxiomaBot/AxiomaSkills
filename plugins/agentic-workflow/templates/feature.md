@@ -20,7 +20,7 @@ checkpoint: <name, or a list when the feature has several>
   <product calls, resolved in /plan's conversation>
 - **Depends-on / must-not-break:** <prior chunks, files, invariants>
 - **Verify:** <the one runtime behaviour /verify exercises>
-- **Build model:** <optional — set when the reason is already known>
+- **Build model:** <optional capability — set when the reason is already known>
 
 ## Test checkpoint
 Run `manual_tests.md` in this folder once every chunk is merged. Signed off

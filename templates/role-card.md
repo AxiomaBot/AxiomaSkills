@@ -32,7 +32,9 @@ skill is listed, and nothing is listed that is not there.>
 
 ## Tier
 
-<The model tier and reasoning effort the role runs at, by tier name.>
+<The capability and reasoning effort the role runs at, such as "everyday,
+medium effort". Name a capability (bulk, scoped, everyday, frontier), never a
+provider's model: the models table maps one to the other.>
 
 ## Never does
 

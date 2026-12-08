@@ -5,9 +5,12 @@ argument-hint: <feature>
 
 # Retro — close a feature
 
-**Tier:** planning (floor opus) — stop if this session is below it; never
-switch the session down. This is the run the "go one up" note in `CLAUDE.md`
-is about: deciding that a rule should be *removed* is the judgment call here.
+**Tier:** planning (floor everyday) — stop if this session is below it; never
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`. This is the run the "go one up" note in that
+table is about: deciding that a rule should be *removed* is the judgment
+call here.
 
 Measure what happened, then decide whether anything should change. **The
 expected outcome is "no change".** This workflow's rules are almost all

@@ -8,6 +8,25 @@ can be run against a project that satisfies the layout, without touching
 anything real. Treat every rule below as illustrative — a real project writes
 its own.
 
+## Commands
+
+```bash
+# Lint (stub — always passes)
+echo "lint: ok"
+
+# Format (stub — always passes)
+echo "format: ok"
+
+# Test (stub — always passes)
+echo "tests: 0 passed"
+```
+
+A real project puts its own lint, format and test commands here. Every skill
+that runs a check reads them from this section rather than assuming a
+toolchain, which is exactly what the stubs above are here to prove. A project
+with no such section is not broken: a skill then takes the commands from the
+repo's manifest and CI file, and says which it used.
+
 ## Domain rules for code review
 
 The rules below are what the PR reviewer agents enforce when reviewing PRs

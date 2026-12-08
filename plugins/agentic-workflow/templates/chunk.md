@@ -40,5 +40,5 @@ upgrade-only checks marked as such)
 ## Open questions
 (must be empty — [?] only for a product decision with no safe default)
 
-Build model: <model> — <why>
-Review model: <model> — <why>   (optional)
+Build model: <capability> — <why>
+Review model: <capability> — <why>   (optional)

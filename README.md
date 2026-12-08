@@ -128,6 +128,28 @@ So every file has one plugin that owns it. When a second plugin needs the same
 file, it ships its own copy, and a row in the parametrised test at the top of
 `tests/test_bundled_copies.py` holds the copies byte for byte equal.
 
+## Models
+
+A skill, an agent and a role card name a **capability** — `bulk`,
+`scoped`, `everyday`, `frontier` — and a reasoning effort, never a provider's
+model, so the same text runs on Claude Code and on GitHub Copilot. The one
+table that maps a capability to a model, with a column per provider, is
+[`plugins/agentic-workflow/reference/models.md`](plugins/agentic-workflow/reference/models.md).
+It also holds the task tiers (planning, coding, fix-review, quality review,
+security review) with their floors, recommendations and efforts. It ships as
+the default; a project that wants its own puts a `## Models` section in its
+`AGENTS.md`, the file other harnesses read, and every skill reads that one
+instead.
+
+Some harnesses honour only a model written in the agent file, so every agent
+carries `model:` and `effort:` in its frontmatter. Neither is written by hand:
+the agent declares its tier once, in a `<!-- tier: ... -->` line in its body
+(a task tier such as `security review`, or a capability such as `everyday, high
+effort`), and `scripts/stamp_models.py` writes the two lines from the table.
+`tests/test_models.py` fails an agent whose lines disagree with the table, and
+any file under `plugins/`, `fixture/` or `templates/` that names a provider's
+model anywhere but in that table or on a stamped `model:` line.
+
 ## Layout
 
 ```
@@ -142,7 +164,8 @@ templates/role-card.md            what a new role card is copied from
 tests/                            covers the bundled scripts, this layout, and the
                                   skill and agent files (test_structure.py)
 fixture/                          a toy project for smoke-testing a skill change
-scripts/                          this repo's own CI guards, dogfooded
+scripts/                          this repo's own CI guards, dogfooded, and
+                                  the release step that stamps agent models
 ```
 
 The split is the rule worth keeping: **a plugin directory holds only what gets
@@ -166,12 +189,14 @@ Every new plugin is a role or a team. Both start the same way:
 1. Write its skills under `skills/<skill>/SKILL.md`.
 2. Write `agents/<name>.md`, named after the role, with every one of those
    skills on its `skills:` line (`skills: [plan, build]`; frontmatter here is
-   one `key: value` per line).
+   one `key: value` per line), and a `<!-- tier: ... -->` line in its body.
+   Run `python scripts/stamp_models.py` to write its `model:` and `effort:`.
 3. Copy `templates/role-card.md` to `ROLE.md` and fill in every section. List
    each skill under `## Skills` by its backticked name.
 4. `pytest -q`. `tests/test_roles.py` fails a role with no skills, no agent
    named after it, a skill the agent does not preload or the card does not
-   list, and a card that lacks a heading, adds one, or leaves one empty.
+   list, a card that lacks a heading, adds one, or leaves one empty, and a
+   `## Tier` that names no capability.
 
 ### Adding a team
 
@@ -187,6 +212,10 @@ servers and output styles all load by directory convention, and `plugin.json`
 can override any path.
 
 ## Releasing
+
+If the models table or an agent's tier declaration changed, run
+`python scripts/stamp_models.py` and commit what it writes; `pytest -q` fails
+until you do.
 
 Bump `version` in the changed plugin's own `.claude-plugin/plugin.json`. The
 plugin cache is keyed by version, not by commit, so without a bump every

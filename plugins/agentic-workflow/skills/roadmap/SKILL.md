@@ -5,9 +5,11 @@ argument-hint: init | detail <feature> | refine <new goal or change>
 
 # Roadmap — develop and maintain the plan
 
-**Tier:** planning (floor opus) — stop if this session is below it; never
-switch the session down. Recommend one model up for an `init` or `refine`
-with open product questions.
+**Tier:** planning (floor everyday) — stop if this session is below it; never
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`. Recommend one capability up for an `init` or
+`refine` with open product questions.
 
 Where the `plan` skill turns one chunk into a build contract, this skill
 develops the plan itself: `roadmap.md` (the direction), the plan's GitHub
@@ -209,7 +211,7 @@ The chunk's spec block, embedded under each `### <n> — <name>` heading in
   <product calls, resolved in the plan skill's conversation>
 - **Depends-on / must-not-break:** <prior chunks, files, invariants>
 - **Verify:** <the one runtime behaviour /verify exercises>
-- **Build model:** <optional — set when the reason is already known>
+- **Build model:** <optional capability — set when the reason is already known>
 ```
 
 Outline (the feature issue's body, after its one-line summary): goal,

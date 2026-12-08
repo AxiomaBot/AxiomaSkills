@@ -5,15 +5,18 @@ argument-hint: <feature> <chunk>
 
 # Auto-chunk — one chunk, start to merge
 
-**Tier:** coding (floor sonnet). You are a pure orchestrator: the skills do
-the work, you sequence them and apply the gates. Every spawned agent gets its
-tier's model and effort explicitly (`CLAUDE.md` → Models) — the planner on
-the planning recommendation and effort, the builder on the chunk file's
-`Build model:` and the coding effort, the fixer on the fix-review
+**Tier:** coding (floor scoped). You are a pure orchestrator: the skills
+do the work, you sequence them and apply the gates. Every spawned agent gets
+its tier's model and effort explicitly (`AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`): the
+planner on the planning recommendation and effort, the builder on the chunk
+file's `Build model:` and the coding effort, the fixer on the fix-review
 recommendation and effort; the `pr-review` skill passes the reviewers theirs.
-Never rely on a sub-skill to switch models. A model the session cannot spawn
-takes the table's **Fallback** rule — one down, never below the floor — and
-the step's report and your step-7 message say so.
+Each is a capability, mapped to a model through the Providers table's column
+for this harness. Never rely on a sub-skill to switch models. A model the
+session cannot spawn takes the table's **Fallback** rule — one capability
+down, never below the floor — and the step's report and your step-7
+message say so.
 
 Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
 

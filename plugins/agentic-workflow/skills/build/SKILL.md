@@ -5,9 +5,13 @@ argument-hint: <feature> <chunk>
 
 # Build a chunk
 
-**Tier:** coding (floor sonnet). The chunk file ends with a `Build model:`
-line — stop if this session is below **that** model (or the floor); never
-switch the session down. Runs with auto-accept: no user in the loop, every
+**Tier:** coding (floor scoped). The chunk file ends with a `Build model:`
+line naming a capability — stop if this session is below **that** capability
+(or the floor), comparing through the Providers table (`AGENTS.md` → Models,
+else `${CLAUDE_PLUGIN_ROOT}/reference/models.md`); never switch the session
+down. A chunk file from before capabilities may name a provider's model
+instead: read it as that model's capability. Runs with auto-accept: no user
+in the loop, every
 decision was settled in the chunk file.
 
 ## Gate
@@ -24,8 +28,11 @@ decision was settled in the chunk file.
 
 The chunk file; `AGENTS.md` (code quality bar, domain rules for code
 review); `ARCHITECTURE.md` (or this project's equivalent);
-`docs/weak-spots.md`. The lint, format and test commands are `CLAUDE.md` →
-Commands — use those, never a remembered variant.
+`docs/weak-spots.md`. The lint, format and test commands are `AGENTS.md` →
+Commands — use those, never a remembered variant. A project with no such
+section: take them from the repo itself — its manifest (`pyproject.toml`,
+`package.json`, …) and the jobs its CI file runs — and name the commands you
+used, and where you found them, in your report.
 
 ## Build
 
@@ -70,7 +77,7 @@ the chunk has no runtime surface.
 ## Finish
 
 1. Commit with conventional commits, unless this project states its own
-   convention in `CLAUDE.md` or `AGENTS.md` — then follow that. Neither the
+   convention in `AGENTS.md` or `CLAUDE.md` — then follow that. Neither the
    `workflow` skill's `init` nor its `check` requires a commit-convention
    section, so never treat one as guaranteed to be there.
 2. Run the `handoff` skill for `<feature> <chunk>` — it folds the Manual test

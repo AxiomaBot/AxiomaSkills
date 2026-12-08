@@ -5,9 +5,11 @@ argument-hint: "[optional: paste a review report — omit to self-fetch both fro
 
 # Address the PR reviews
 
-**Tier:** fix-review (floor sonnet, recommended opus — disagreeing with a
+**Tier:** fix-review (floor scoped, recommended everyday — disagreeing with a
 reviewer on evidence needs judgment). Stop if this session is below the floor;
-never switch the session down.
+never switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
 **This skill is the only owner of a security-relevant finding on a PR.** It
 runs on a blocking verdict, and equally on a clean head that carries a
@@ -152,7 +154,8 @@ behind a green `review-coverage`, which only proves a comment exists.
    or escalating one drains it: post the result to the PR thread so the next
    round can see it was answered, and answer it once.
 6. **Verify**: run this project's lint, format and test commands
-   (`CLAUDE.md` → Commands). Not done until they pass.
+   (`AGENTS.md` → Commands; with none, the ones its manifest and CI file
+   run, named in the report). Not done until they pass.
 7. **Report** each blocking issue as fixed (what, where, swept siblings),
    disagreed (with evidence), or needing a manual step; the deferred issues
    you filed, by number; lint and test results. Do not commit unless asked.

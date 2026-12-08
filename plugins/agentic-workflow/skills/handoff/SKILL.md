@@ -5,8 +5,10 @@ argument-hint: <feature> <chunk>
 
 # Hand off a chunk
 
-**Tier:** coding (floor sonnet) — stop if this session is below it; never
-switch the session down.
+**Tier:** coding (floor scoped) — stop if this session is below it; never
+switch the session down. The floor, and the model each capability maps to
+on this harness, are in `AGENTS.md` → Models, else
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
 Runs once per chunk, after the build and **before the PR opens**, so the
 bookkeeping is in the same diff the reviewers see and reaches `main` with the

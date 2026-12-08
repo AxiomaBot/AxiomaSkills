@@ -39,7 +39,7 @@ at all when `demo_enabled` is off.
   the existing `list_widgets` behaviour is unchanged
 - **Verify:** with the demo gate off and the store gate on, `demo_list()`
   returns an empty list
-- **Build model:** sonnet — one module, no migration
+- **Build model:** scoped — one module, no migration
 
 ## Test checkpoint
 

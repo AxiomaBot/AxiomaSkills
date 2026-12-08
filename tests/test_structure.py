@@ -2,7 +2,7 @@
 
 The skills and agents are the product, and they name each other in prose: "run
 the `plan` skill", `/agentic-workflow:pr-review`, "Spawn `quality-reviewer`",
-`${CLAUDE_PLUGIN_ROOT}/templates/models.md`. A broken name is silent at
+`${CLAUDE_PLUGIN_ROOT}/reference/models.md`. A broken name is silent at
 runtime: the model looks for the skill, finds none, and improvises. So every
 such name is checked here, and a rename that misses one of them fails by name.
 
