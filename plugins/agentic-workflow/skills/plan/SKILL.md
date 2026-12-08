@@ -105,12 +105,17 @@ unstated is what the reviewers find, one round at a time.
    the report as a finding for the human.
 3. **Invariants.** Start from the spec's `Invariants` line and expand it from
    what the code shows. With no spec line, derive them: what must be refused
-   (an unauthorised caller, a cross-boundary read, a reused token, a double
-   submit), what prior behaviour must not regress, and which
-   `docs/weak-spots.md` rows this chunk's surface touches. An invariant that
-   is really a product call is a question, not a conclusion.
-4. **Ask everything, once.** Scope, edge cases, library choices, UI, what is
-   explicitly out — gather it all and ask in one pass with `AskUserQuestion`.
+   among the inputs the system can actually receive — from real data, a real
+   caller or across a trust boundary (an unauthorised caller, a
+   cross-boundary read, a reused token, a double submit) — what prior
+   behaviour must not regress, and which `docs/weak-spots.md` rows this
+   chunk's surface touches. A malformed input only the project's own code
+   could produce is not an invariant; an auth, token or cross-boundary case
+   always is. An invariant that is really a product call is a question, not
+   a conclusion.
+4. **Ask everything, once.** Scope, the edge cases the real inputs contain,
+   library choices, UI, what is explicitly out — gather it all and ask in
+   one pass with `AskUserQuestion`.
    Keep asking until nothing is ambiguous. (`--auto`: decide and record.)
 5. **Verify every claim about existing code.** For each "this already
    happens", "X is guarded", `file:line` — open it and confirm the

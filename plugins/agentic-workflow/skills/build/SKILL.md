@@ -40,7 +40,11 @@ used, and where you found them, in your report.
 - **Satisfy every invariant before a task is done.** For each one, write the
   test that attacks it — the unauthorised caller, the cross-boundary read,
   the reused token, the forced failure — not a happy-path test that happens
-  to pass near it. A literal `None — <why>` has nothing to attack.
+  to pass near it. A literal `None — <why>` has nothing to attack. Beyond
+  that, add no guard for an input only this project's own code could
+  produce (unless a `docs/weak-spots.md` row names it), no test for a case
+  the real inputs cannot reach, and no failure-path test that only
+  re-checks a refusal another test already covers.
 - Shared/core services are sacred: run the full suite after touching them.
 - Stay inside the chunk's scope. A bug, cleanup or test gap you find that is
   not in the plan is filed as a deferred issue — never chased. The format,
@@ -63,8 +67,10 @@ The reviewers on the PR are not the first reviewer — you are.
    the diff; address its findings; re-run until clean.
 2. Check the diff against every row of `docs/weak-spots.md` whose class it
    touches, and against the domain rules in `AGENTS.md`.
-3. Every invariant has its adversarial test; every claim a comment or
-   docstring makes about other code is one you opened and confirmed.
+3. Every invariant has its adversarial test, and no test covers a case the
+   real inputs cannot reach or re-checks a refusal another test covers;
+   every claim a comment or docstring makes about other code is one you
+   opened and confirmed.
 
 ## Verify
 
