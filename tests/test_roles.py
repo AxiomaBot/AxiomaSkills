@@ -79,9 +79,7 @@ CARD_HEADINGS = (
 # Roles that do not meet the definition yet, each with the issue that brings
 # it in line. The test is expected to fail for these, strictly: once the role
 # passes, the entry here has to go.
-NOT_YET_A_ROLE = {
-    "writer": "no role card and no skills until issue #33",
-}
+NOT_YET_A_ROLE: dict[str, str] = {}
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)

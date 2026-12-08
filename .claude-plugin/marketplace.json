@@ -12,7 +12,7 @@
     },
     {
       "name": "writer",
-      "description": "A single portable agent that writes, rewrites or summarises prose in a plain, honest, peer-to-peer voice - for evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, and correspondence. Reads a project's writing-style.md as an authoritative overlay on its built-in method.",
+      "description": "A role that writes, rewrites or summarises prose in a plain, honest, peer-to-peer voice - for evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, and correspondence. Run it with /writer:write or delegate to the writer agent. Reads a project's writing-style.md as an authoritative overlay on its built-in method.",
       "source": "./plugins/writer",
       "category": "role"
     }
