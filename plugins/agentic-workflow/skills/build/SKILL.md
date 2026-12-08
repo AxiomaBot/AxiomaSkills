@@ -41,13 +41,15 @@ used, and where you found them, in your report.
   test that attacks it — the unauthorised caller, the cross-boundary read,
   the reused token, the forced failure — not a happy-path test that happens
   to pass near it. A literal `None — <why>` has nothing to attack. Beyond
-  that, add no guard and no test for an input the system cannot actually
-  receive from real data (stored or hand-edited included), a real caller or
-  across a trust boundary — if in doubt, it can — unless a
-  `docs/weak-spots.md` row or an `AGENTS.md` domain rule requires it, and no
-  failure-path test that only re-checks a refusal another test covers at
-  the same entry point. An auth, token or cross-boundary refusal is tested
-  at every entry point that must enforce it.
+  what the chunk file calls for, add no guard or test for an input the
+  system cannot actually receive, unless a `docs/weak-spots.md` row or an
+  `AGENTS.md` domain rule requires it. It can receive real data (stored or
+  hand-edited included), anything from a real caller, and anything over a
+  trust boundary, which is attacker-chosen in full; if in doubt, it can.
+  Add no failure-path test that only re-checks a refusal another test
+  covers at the same entry point for the same reason. An auth, token or
+  cross-boundary refusal is tested at every entry point that must enforce
+  it.
 - Shared/core services are sacred: run the full suite after touching them.
 - Stay inside the chunk's scope. A bug, cleanup or test gap you find that is
   not in the plan is filed as a deferred issue — never chased. The format,
