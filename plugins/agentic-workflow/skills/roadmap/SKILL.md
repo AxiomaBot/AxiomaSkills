@@ -125,9 +125,10 @@ The rolling-wave step — run when a feature is about to start, not before.
    gets one complete review. **The size rule:** the expected diff fits well
    inside the quality reviewer's context cap (`total_cap` in
    `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`) —
-   as a rough guide, about 3,000 added lines of code and tests, plus any
-   generated output the PR commits. A chunk that would crowd it is cut where
-   its tasks fall into groups that could each ship and be verified alone.
+   as a rough guide, about 3,000 added lines of code and tests; paths marked
+   `linguist-generated` are never diffed and do not count. A chunk that would
+   crowd it is cut where its tasks fall into groups that could each ship and
+   be verified alone.
    State the order and why. The outline's `candidate` chunk issues are
    proposals, not commitments: each is kept, retitled, split, or closed as
    "not planned" with a comment saying why.

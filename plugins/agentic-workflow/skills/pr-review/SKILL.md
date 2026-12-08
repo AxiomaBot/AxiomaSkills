@@ -68,9 +68,12 @@ why: per-variant budgets, 3 lines of context for prose, max-min fair
 allocation so no changed file is dropped or truncated while budget goes
 unspent, and process artifacts (chunk files, audit reports) listed in
 `changed-files.txt` but replaced in `pr.diff` by a `[PROCESS ARTIFACT …]`
-line. Don't hand-assemble the context or edit its output — a wrong budget or
-omission is a change to `review_context.py`, in its own PR. Its summary
-names both variants' files and ends with `TRUNCATION: yes|none`.
+line — as are paths the project marks `linguist-generated`, by a
+`[GENERATED …]` line. Don't hand-assemble the context or edit its output — a
+wrong budget or omission is a change to `review_context.py`, in its own PR.
+Its summary names both variants' files and ends with `TRUNCATION: yes|none`;
+a `GENERATED:` line above it means the attribute could not be read and
+everything was diffed — say so in step 6.
 
 ## 3. Spawn both reviewers in parallel
 
@@ -121,7 +124,8 @@ it **before** reporting:
   code, config or invariant content) → say so in step 6, naming the region and
   why, rather than letting the marker pass unaddressed.
 
-A `[PROCESS ARTIFACT …]` line is not truncation and needs no follow-up.
+A `[PROCESS ARTIFACT …]` or `[GENERATED …]` line is not truncation and needs
+no follow-up.
 
 ## 6. Report
 

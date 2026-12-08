@@ -506,12 +506,22 @@ its own reading is not independent. Instead it:
 1. builds a compact diff context with
    `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`
    (`changed-files.txt` + `pr.diff`, budgeted per variant, with process
-   artifacts such as chunk files listed but withheld from the diff);
+   artifacts such as chunk files, and generated output, listed but withheld
+   from the diff);
 2. spawns `quality-reviewer` and `security-reviewer` **in parallel, in one
    message**, each with only its variant's file paths and the PR number — no
    summary of intent, no plan excerpts, no defence of decisions;
 3. posts each report verbatim as its own PR comment, with
    `Reviewed head: <sha>` and `Reviewed by: <model>` inserted under the H1.
+
+**Generated output your project commits** (regenerated data, reports, plots)
+is declared once in `.gitattributes`, the way GitHub already collapses it in
+a PR: `out/** linguist-generated`. The context reads it as of the PR head,
+lists those files and never diffs them, so they do not spend the reviewers'
+budget or count against a chunk's size; a `.gitattributes` change is always
+diffed. Whether that output is right is the job of a deterministic check
+(rebuild and compare, a validator) or the manual checkpoint, not of the code
+reviewers.
 
 Both agents read these, and nothing else: the diff context, `AGENTS.md` →
 Domain rules for code review and Release model, and `docs/weak-spots.md`.

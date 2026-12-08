@@ -86,7 +86,10 @@ happened.
 If the diff context contains a `[DIFF TRUNCATED ...]` marker, note that the
 review is partial and treat the truncation itself as a reason for caution,
 not a licence to pass unseen code. A `[PROCESS ARTIFACT ...]` marker is not a
-truncation — that file was deliberately withheld and needs no comment.
+truncation — that file was deliberately withheld and needs no comment. Nor is
+a `[GENERATED ...]` marker — the project declares that file generated in
+`.gitattributes` — but the file did change, and a declaration that hides
+hand-written code from review is a finding.
 
 Return your entire final report in exactly this format, starting with the H1
 line (the caller posts it verbatim as a PR comment and machine-matches the

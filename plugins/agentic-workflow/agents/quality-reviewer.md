@@ -60,8 +60,8 @@ as a verdict over a truncated one, and nothing in the context will tell you it
 happened.
 
 If the diff context contains a `[DIFF TRUNCATED ...]` marker, say that the
-review is partial. A `[PROCESS ARTIFACT ...]` marker is not a truncation —
-that file was deliberately withheld and needs no comment.
+review is partial. A `[PROCESS ARTIFACT ...]` or `[GENERATED ...]` marker is
+not a truncation — that file was deliberately withheld and needs no comment.
 
 Return concise, high-signal feedback only. Your entire final report must be
 exactly this format, starting with the H1 line (the caller posts it verbatim
