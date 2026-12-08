@@ -86,6 +86,8 @@ finds names only in the phrasings listed in its section 3, such as a
 plugin-qualified slash command or a backticked name followed by "skill"; a
 name written any other way is not seen. A name that is not this repo's to
 define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
+Its section 6 holds each team's skill, `dependencies` and tiers together,
+reading tiers only in the phrasings listed there.
 
 ## Roles and teams
 
@@ -205,7 +207,10 @@ Every new plugin is a role or a team. Both start the same way:
 2. List those roles under `dependencies` in `plugin.json`, by plugin name.
 3. `pytest -q`. `tests/test_roles.py` fails a team with more or fewer than one
    skill, an agent of its own, no dependencies, or a dependency that is not a
-   role or a team in this marketplace.
+   role or a team in this marketplace. `tests/test_structure.py` fails a team
+   whose skill spawns a role that has no agent file or is not in
+   `dependencies`, declares a role it never spawns, or names a tier that is
+   not in the models table.
 
 A plugin can bundle more than skills and agents — hooks, MCP servers, LSP
 servers and output styles all load by directory convention, and `plugin.json`

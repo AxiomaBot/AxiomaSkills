@@ -9,7 +9,7 @@ such name is checked here, and a rename that misses one of them fails by name.
 Deterministic, no model: these read the files as text. Whether a skill
 triggers on the right prompt is behaviour, and belongs to the local evals.
 
-Five checks:
+Six checks:
 
 * every SKILL.md and agent file has frontmatter in the one-line `key: value`
   form, with its required fields, a name that matches its directory or file,
@@ -20,18 +20,27 @@ Five checks:
   seen);
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that `fix-review`, `retro` and the review-coverage job
-  read are pinned in one place.
+  read are pinned in one place;
+* a team's skill, its `dependencies` and the models table agree: every role
+  it spawns has an agent file and is declared, every declared role is
+  spawned, and every tier it names is in the table, in the phrasings listed
+  at section 6.
 """
 
 from __future__ import annotations
 
 import functools
+import importlib.util
+import json
 import re
 import subprocess
+import sys
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from test_roles import _dependencies, _plugins_of
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGINS = REPO / "plugins"
@@ -324,8 +333,11 @@ EXTERNAL_AGENTS = {
 
 # The phrasings recognised. A backticked name, or a list of them ("the
 # `roadmap`, `plan` and `handoff` skills"), before "skill(s)" or
-# "(sub)agent(s)", across a line break as prose wraps.
-_NAME = r"`[a-z0-9-]+`"
+# "(sub)agent(s)", across a line break as prose wraps. A name may carry its
+# plugin, `writer:writer`, as a team names the role agents it spawns; it must
+# then be in that plugin.
+_REF = r"[a-z0-9-]+(?::[a-z0-9-]+)?"
+_NAME = rf"`{_REF}`"
 _NAME_LIST = rf"{_NAME}(?:\s*,\s*{_NAME})*(?:,?\s+(?:and|or)\s+{_NAME})?"
 SKILL_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+skills?\b")
 AGENT_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+(?:sub)?agents?\b")
@@ -345,7 +357,23 @@ CODE_RE = re.compile(r"^(```|~~~).*?^\1|`[^`\n]+`", re.M | re.S)
 
 
 def _names(group: str) -> list[str]:
-    return re.findall(r"`([a-z0-9-]+)`", group)
+    return re.findall(rf"`({_REF})`", group)
+
+
+def _agents_named(text: str) -> list[str]:
+    """Every agent the text names, in the three agent phrasings above: the
+    `x` (sub)agent, Spawn `x`, and subagent_type `x`. Each as written, bare
+    or `plugin:agent`, in the order found."""
+    groups = AGENT_PROSE_RE.findall(text) + SPAWN_RE.findall(text)
+    return [n for g in groups for n in _names(g)] + SUBAGENT_TYPE_RE.findall(text)
+
+
+def _known(
+    ref: str, by_plugin: Mapping[str, frozenset[str]], bare: Collection[str]
+) -> bool:
+    """A `plugin:name` must be in that plugin; a bare name in ``bare``."""
+    plugin, _, name = ref.rpartition(":")
+    return name in by_plugin.get(plugin, frozenset()) if plugin else name in bare
 
 
 def _unresolved(text: str) -> list[str]:
@@ -370,13 +398,19 @@ def _unresolved(text: str) -> list[str]:
             bad.append(f"command `/{name}`")
     for group in SKILL_PROSE_RE.findall(text):
         # "an `agentic-workflow` skill" names the plugin, not a skill.
-        bad += [f"skill `{n}`" for n in _names(group) if n not in invocable | plugins]
+        bad += [
+            f"skill `{n}`"
+            for n in _names(group)
+            if not _known(n, invocable_by_plugin, invocable | plugins)
+        ]
     for group in AGENT_PROSE_RE.findall(text) + SPAWN_RE.findall(text):
-        bad += [f"agent `{n}`" for n in _names(group) if n not in agents | plugins]
+        bad += [
+            f"agent `{n}`"
+            for n in _names(group)
+            if not _known(n, agents_by_plugin, agents | plugins)
+        ]
     for ref in SUBAGENT_TYPE_RE.findall(text):
-        plugin, _, name = ref.rpartition(":")
-        known = agents_by_plugin.get(plugin, frozenset()) if plugin else agents
-        if name not in known:
+        if not _known(ref, agents_by_plugin, agents):
             bad.append(f"agent `{ref}`")
     return sorted(set(bad))
 
@@ -406,6 +440,10 @@ def test_every_skill_agent_and_command_named_exists(path: Path):
         "subagent_type: agentic-workflow:ghost",
         "subagent_type: writer:quality-reviewer",
         "`/agentic-workflow:quality-reviewer`",
+        "Spawn `writer:ghost`",
+        "Spawn `agentic-workflow:writer`",
+        "the `writer:quality-reviewer` agent",
+        "run the `agentic-workflow:planner` skill",
     ],
 )
 def test_a_missing_name_is_caught(text: str):
@@ -428,6 +466,8 @@ def test_a_missing_name_is_caught(text: str):
         "an `agentic-workflow` skill",
         "pass a subagent_type of writer",
         "subagent_type: agentic-workflow:quality-reviewer",
+        "Spawn `writer:writer` and `agentic-workflow:security-reviewer`",
+        "the `agentic-workflow:plan` skill",
     ],
 )
 def test_an_existing_name_passes(text: str):
@@ -599,3 +639,327 @@ def test_each_report_opens_with_its_header_and_is_posted_verbatim():
     for header in ("# Code quality review", "# Security review verdict"):
         assert f'startswith("{header}")' in script
     assert 'marker="Reviewed head: ${head_sha}"' in script
+
+
+# --- 6. a team's roles, dependencies and tiers agree ---------------------------
+
+# A team routes work to roles by name (README, "Roles and teams"): its one
+# skill spawns each role's agent, its plugin.json declares the roles as
+# `dependencies` so that installing the team installs them, and it names the
+# tier each spawn runs at. Three names for the same plan, and nothing at run
+# time checks that they agree: a role spawned but not declared is missing
+# from a fresh install, one declared but never spawned is dead weight, and a
+# tier that is not in the table leaves the model to guess. So they are held
+# together here.
+#
+# The roles a team spawns are read with section 3's agent phrasings (the
+# `x` (sub)agent, Spawn `x`, subagent_type `x`). `role:agent` is the agent
+# `agent` of the role `role`, which a team writes as `<role>:<role>`; a bare
+# `x` is taken as `x:x`, since a role's agent is named after it. Agents in
+# EXTERNAL_AGENTS are built in, not roles, and are left out.
+#
+# The tiers a team names are read in these phrasings, the ones the shipped
+# orchestrators use (auto-chunk and pr-review, which the first team is written
+# from), across a line break as prose wraps:
+#
+#   **Tier:** coding (floor scoped)       the skill's own tier, and its floor
+#   (floor scoped, recommended everyday   a floor and a recommendation
+#   the quality-review tier's             the <tier> tier
+#   the planning recommendation           the <tier> recommendation
+#   on the fix-review model               on the <tier> model
+#   the frontier capability               the <capability> capability
+#
+# A tier is one word, hyphenated or not, or "<word> review", as the table's
+# rows are; a hyphen and a space are the same (`quality-review` is the
+# `quality review` row). A name must be a row of the Tier table or of the
+# Providers table in the shipped models reference. A tier written any other
+# way is not seen.
+
+# Words that fill a tier phrasing's slot without naming a tier, with the
+# reason. Anything else in a slot must be in the models table.
+NOT_TIERS = {
+    "next": "the next capability down, which the Fallback rule spawns on",
+    "recommended": "a tier's recommended capability, whichever that is",
+    "same": "the same tier as one just named",
+    "build": "a chunk file's `Build model:`, which the planner picks per chunk",
+}
+
+_TIER_WORD = r"[a-z]+(?:-[a-z]+)*"
+_TIER = rf"{_TIER_WORD}(?:\s+review)?"
+TIER_PHRASES = (
+    re.compile(r"\*\*Tier:\*\*\s+`?([A-Za-z][A-Za-z -]*?)`?\s*(?=[(,.;:—]|$)", re.M),
+    re.compile(rf"\(floor\s+`?({_TIER_WORD})`?"),
+    re.compile(rf"\(floor\s+`?{_TIER_WORD}`?,\s+recommended\s+`?({_TIER_WORD})`?"),
+    re.compile(rf"\b[Tt]he\s+({_TIER})\s+tier\b"),
+    re.compile(rf"\b[Tt]he\s+({_TIER})\s+recommendation\b"),
+    re.compile(rf"\bon\s+the\s+({_TIER})\s+model\b"),
+    re.compile(rf"\b[Tt]he\s+({_TIER_WORD})\s+capability\b"),
+)
+
+STAMP = REPO / "scripts" / "stamp_models.py"
+
+
+def _tier_key(name: str) -> str:
+    """How a tier name is compared: lowercase, a hyphen read as a space."""
+    return " ".join(name.lower().replace("-", " ").split())
+
+
+@functools.cache
+def _table_names() -> tuple[str, ...]:
+    """The tiers and capabilities of the shipped models table, read by the
+    release step's own reader, which refuses a table that breaks its rules."""
+    spec = importlib.util.spec_from_file_location("_structure_stamp_models", STAMP)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    _, table = module.read_table()
+    return tuple(_tier_key(n) for n in (*table.tiers, *table.providers))
+
+
+def _tiers_named(text: str) -> list[str]:
+    """Every tier the text names in the phrasings above, as written but on
+    one line and lowercase, each once, in the order of the phrasings."""
+    found: dict[str, None] = {}
+    for phrase in TIER_PHRASES:
+        for name in phrase.findall(text):
+            name = " ".join(name.lower().split())
+            if _tier_key(name) not in NOT_TIERS:
+                found[name] = None
+    return list(found)
+
+
+def team_routing_problems(
+    plugin_dir: Path,
+    agents_by_plugin: Mapping[str, frozenset[str]],
+    table: Collection[str],
+) -> list[str]:
+    """Where a team's skill, its `dependencies` and the models table
+    disagree; empty when they agree. ``table`` holds the tier and capability
+    names as `_tier_key` writes them."""
+    text = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(plugin_dir.glob("skills/*/SKILL.md"))
+    )
+    manifest = json.loads(
+        (plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
+    problems: list[str] = []
+
+    spawned: dict[str, None] = {}
+    for ref in dict.fromkeys(_agents_named(text)):
+        if ref in EXTERNAL_AGENTS:
+            continue
+        role, _, agent = ref.rpartition(":")
+        role = role or agent
+        spawned[role] = None
+        if agent not in agents_by_plugin.get(role, frozenset()):
+            problems.append(
+                f"spawns `{ref}`, but there is no plugins/{role}/agents/{agent}.md"
+            )
+
+    declared = dict.fromkeys(name for name, _ in _dependencies(manifest))
+    problems += [
+        f"spawns the `{role}` role, which `dependencies` in plugin.json does "
+        "not declare"
+        for role in spawned
+        if role not in declared
+    ]
+    problems += [
+        f"declares `{role}` in `dependencies`, but its skill never spawns it"
+        for role in declared
+        if role not in spawned
+    ]
+
+    problems += [
+        f"names the tier `{name}`, which is not in the models table "
+        f"({', '.join(table)})"
+        for name in _tiers_named(text)
+        if _tier_key(name) not in table
+    ]
+    return problems
+
+
+# No team exists yet, so pytest reports this one as skipped until the first.
+@pytest.mark.parametrize("name", _plugins_of("team"))
+def test_every_team_spawns_what_it_declares_at_tiers_the_table_has(name: str):
+    problems = team_routing_problems(
+        PLUGINS / name, _agents_by_plugin(), _table_names()
+    )
+    assert not problems, f"plugins/{name}: " + "; ".join(problems)
+
+
+def test_the_models_table_is_read():
+    """Otherwise every tier would be unknown, or, read wrong, none would."""
+    names = set(_table_names())
+    assert {"planning", "quality review", "fix review", "frontier", "bulk"} <= names
+
+
+@pytest.mark.parametrize(
+    ("path", "tiers"),
+    [
+        (AUTO_CHUNK, {"coding", "scoped", "planning", "fix-review"}),
+        (PR_REVIEW, {"coding", "scoped", "quality-review", "security-review"}),
+    ],
+    ids=["auto-chunk", "pr-review"],
+)
+def test_the_tier_scan_reads_the_orchestrators_a_team_is_written_from(
+    path: Path, tiers: set[str]
+):
+    """A team's skill is written from these two, so the scan has to see the
+    tiers they name, and see nothing there that is not a tier."""
+    named = _tiers_named(path.read_text())
+    assert set(named) == tiers
+    assert all(_tier_key(n) in _table_names() for n in named)
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        ("**Tier:** reviewing (floor scoped) — stop if", "reviewing"),
+        ("**Tier:** the best one available", "the best one available"),
+        ("**Tier:** coding (floor strong). You", "strong"),
+        ("(floor scoped, recommended best — when", "best"),
+        ("spawn it on the\n  quality-check tier's capability", "quality-check"),
+        ("on the code review tier", "code review"),
+        ("on the senior recommendation and effort", "senior"),
+        ("Spawn a subagent on the big model", "big"),
+        ("spawn it on the strongest capability", "strongest"),
+    ],
+)
+def test_an_unknown_tier_is_caught(text: str, name: str):
+    unknown = [n for n in _tiers_named(text) if _tier_key(n) not in _table_names()]
+    assert unknown == [name]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Tier:** fix-review (floor scoped, recommended everyday — disagreeing",
+        "**Tier:** frontier, high effort",
+        "the security review tier's",
+        "the Security-Review tier",
+        "spawn on the next capability down",
+        "the recommended capability",
+        "`build` on the build model",
+    ],
+)
+def test_a_known_tier_or_a_word_that_is_not_one_passes(text: str):
+    assert all(_tier_key(n) in _table_names() for n in _tiers_named(text)), text
+
+
+# The sample team below routes to two roles, `coder` and `checker`, in the
+# phrasings a team will use. Each test breaks one thing and expects exactly
+# the problem that names it.
+SAMPLE_SKILL = """\
+---
+name: run
+description: Route one change through the crew.
+---
+
+# Run
+
+**Tier:** coding (floor scoped) — stop if this session is below it.
+
+1. Spawn `coder:coder` on the coding recommendation and effort.
+2. Spawn `checker:checker` on the quality-review tier's recommended
+   capability; it sees only the diff.
+3. A model the session cannot spawn falls back to the next capability down.
+"""
+
+
+def _write_sample(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _sample_team(
+    root: Path,
+    dependencies: list,
+    skill: str = SAMPLE_SKILL,
+    roles: tuple[str, ...] = ("coder", "checker"),
+) -> Path:
+    """A team `crew` and its roles under ``root``, which stands for plugins/.
+    Each role gets only what this check reads: its agent file."""
+    for role in roles:
+        _write_sample(
+            root / role / "agents" / f"{role}.md", f"---\nname: {role}\n---\n"
+        )
+    team = root / "crew"
+    _write_sample(
+        team / ".claude-plugin" / "plugin.json",
+        json.dumps({"name": "crew", "dependencies": dependencies}),
+    )
+    _write_sample(team / "skills" / "run" / "SKILL.md", skill)
+    return team
+
+
+def _sample_problems(team: Path) -> list[str]:
+    agents: dict[str, set[str]] = {}
+    for path in team.parent.glob("*/agents/*.md"):
+        agents.setdefault(path.parent.parent.name, set()).add(path.stem)
+    by_plugin = {k: frozenset(v) for k, v in agents.items()}
+    return team_routing_problems(team, by_plugin, _table_names())
+
+
+def test_a_team_whose_skill_dependencies_and_tiers_agree_passes(tmp_path: Path):
+    team = _sample_team(tmp_path, ["coder", "checker@axioma-skills"])
+    assert _sample_problems(team) == []
+
+
+@pytest.mark.parametrize(
+    "spawn",
+    [
+        "Spawn `checker:checker`",
+        "Spawn `checker`",
+        "Hand the diff to the `checker:checker` subagent",
+        "Use subagent_type: checker:checker",
+    ],
+)
+def test_each_spawn_phrasing_counts(tmp_path: Path, spawn: str):
+    skill = SAMPLE_SKILL.replace("Spawn `checker:checker`", spawn)
+    team = _sample_team(tmp_path, ["coder", {"name": "checker"}], skill)
+    assert _sample_problems(team) == []
+
+
+def test_a_spawned_role_with_no_agent_file_fails(tmp_path: Path):
+    skill = SAMPLE_SKILL.replace("`checker:checker`", "`checker:reviewer`")
+    team = _sample_team(tmp_path, ["coder", "checker"], skill)
+    assert _sample_problems(team) == [
+        "spawns `checker:reviewer`, but there is no plugins/checker/agents/reviewer.md"
+    ]
+
+
+def test_a_spawned_role_the_team_does_not_declare_fails(tmp_path: Path):
+    team = _sample_team(tmp_path, ["coder"])
+    assert _sample_problems(team) == [
+        "spawns the `checker` role, which `dependencies` in plugin.json does "
+        "not declare"
+    ]
+
+
+def test_a_declared_role_the_team_never_spawns_fails(tmp_path: Path):
+    team = _sample_team(
+        tmp_path, ["coder", "checker", "scribe"], roles=("coder", "checker", "scribe")
+    )
+    assert _sample_problems(team) == [
+        "declares `scribe` in `dependencies`, but its skill never spawns it"
+    ]
+
+
+def test_a_tier_the_table_does_not_have_fails(tmp_path: Path):
+    skill = SAMPLE_SKILL.replace(
+        "the coding recommendation", "the senior recommendation"
+    )
+    team = _sample_team(tmp_path, ["coder", "checker"], skill)
+    assert _sample_problems(team) == [
+        "names the tier `senior`, which is not in the models table "
+        f"({', '.join(_table_names())})"
+    ]
+
+
+def test_a_built_in_agent_is_not_a_role(tmp_path: Path):
+    """`general-purpose` is Claude Code's, so there is nothing to declare."""
+    skill = SAMPLE_SKILL + "4. Spawn `general-purpose` to tidy up.\n"
+    team = _sample_team(tmp_path, ["coder", "checker"], skill)
+    assert _sample_problems(team) == []
