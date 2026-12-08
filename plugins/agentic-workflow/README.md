@@ -517,13 +517,14 @@ its own reading is not independent. Instead it:
 **Generated output your project commits** (regenerated data, reports, plots)
 is declared once in `.gitattributes`, the way GitHub already collapses it in
 a PR: `out/** linguist-generated`. The context reads it from the committed
-`.gitattributes` files at the PR head (a clone's own `info/attributes`
-mentioning it switches it off). The quality reviewer gets those files listed
-but not diffed; the security reviewer gets them diffed last, from whatever
-budget the rest leaves, so they never crowd out real code. A `.gitattributes`
-change is always diffed. Whether that output is right is the job of a
-deterministic check (rebuild and compare, a validator) or the manual
-checkpoint, not of the code reviewers.
+`.gitattributes` files at the PR head (any rule in a clone's own
+`info/attributes` switches it off). The quality reviewer gets those files
+listed but not diffed, unless one arrived there by rename or copy; the
+security reviewer gets them diffed like any other file. A `.gitattributes`
+file is never withheld as generated; ordinary budget rules apply to it.
+Whether that output is right is the job of a deterministic check (rebuild
+and compare, a validator) or the manual checkpoint, not of the code
+reviewers.
 
 Both agents read these, and nothing else: the diff context, `AGENTS.md` →
 Domain rules for code review and Release model, and `docs/weak-spots.md`.

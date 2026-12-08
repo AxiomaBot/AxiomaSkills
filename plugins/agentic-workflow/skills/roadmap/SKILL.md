@@ -126,13 +126,12 @@ The rolling-wave step — run when a feature is about to start, not before.
    inside the quality reviewer's context cap (`total_cap` in
    `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`) —
    as a rough guide, about 3,000 added lines of code and tests; paths marked
-   `linguist-generated` do not count, since review reads them only with
-   budget to spare. A chunk that would
-   crowd it is cut where its tasks fall into groups that could each ship and
-   be verified alone.
-   State the order and why. The outline's `candidate` chunk issues are
-   proposals, not commitments: each is kept, retitled, split, or closed as
-   "not planned" with a comment saying why.
+   `linguist-generated` do not count, since the quality review does not read
+   them. A chunk that would crowd it is cut where its tasks fall into groups
+   that could each ship and be verified alone. State the order and why. The
+   outline's `candidate` chunk issues are proposals, not commitments: each
+   is kept, retitled, split, or closed as "not planned" with a comment saying
+   why.
 5. **Write each chunk's spec block** (template below). The Invariants line is
    the most valuable line in this workflow: stated here, it is satisfied
    before review; unstated, the review finds it one round at a time.

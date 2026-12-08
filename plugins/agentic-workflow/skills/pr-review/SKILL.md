@@ -69,8 +69,8 @@ allocation so no changed file is dropped or truncated while budget goes
 unspent, and process artifacts (chunk files, audit reports) listed in
 `changed-files.txt` but replaced in `pr.diff` by a `[PROCESS ARTIFACT …]`
 line. Paths the project marks `linguist-generated` get a `[GENERATED …]`
-line in the quality variant; the security variant diffs them last, from the
-budget left over. Don't hand-assemble the context or edit its output — a
+line in the quality variant; the security variant diffs them like any other
+file. Don't hand-assemble the context or edit its output — a
 wrong budget or omission is a change to `review_context.py`, in its own PR.
 Its summary names both variants' files and ends with `TRUNCATION: yes|none`;
 a `GENERATED:` line above it means the attribute could not be read and no

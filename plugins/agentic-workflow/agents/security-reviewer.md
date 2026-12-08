@@ -87,9 +87,9 @@ If the diff context contains a `[DIFF TRUNCATED ...]` marker, note that the
 review is partial and treat the truncation itself as a reason for caution,
 not a licence to pass unseen code. A `[PROCESS ARTIFACT ...]` marker is not a
 truncation — that file was deliberately withheld and needs no comment.
-Files the project declares `linguist-generated` in `.gitattributes` come last
-in `pr.diff`, so they are the first cut; each is still a changed file to
-judge, and a declaration that covers hand-written code is a finding.
+A path the project declares `linguist-generated` is diffed here like any
+other file, and a `.gitattributes` declaration that covers hand-written code
+is a finding.
 
 Return your entire final report in exactly this format, starting with the H1
 line (the caller posts it verbatim as a PR comment and machine-matches the
