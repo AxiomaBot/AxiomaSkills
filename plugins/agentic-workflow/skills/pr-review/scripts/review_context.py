@@ -22,6 +22,17 @@ Four properties, all held by :func:`allocate`:
 * no file is ever dropped -- every file gets at least ``cap / file count``;
 * it is order-independent, so alphabetical order is layout, not priority.
 
+Process artifacts (:data:`OMIT_PATTERNS`) are listed but never expanded in
+either variant: ``pr.diff`` carries a one-line marker instead.
+
+The quality variant also withholds, behind a one-line marker, paths the
+project declares generated with the ``linguist-generated`` attribute
+(:func:`read_generated`): reading generated output adds nothing to a
+code-quality review. The security variant ignores the declaration entirely --
+marking lockfiles, vendored code or migrations generated is a common GitHub
+convention, and a dependency change is security-relevant -- so its ``pr.diff``
+is byte-for-byte what it would be with no declaration at all.
+
 Usage::
 
     python scripts/review_context.py --out-dir <dir outside the worktree>
@@ -30,12 +41,13 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 PROSE_SUFFIX = ".md"
 PROSE_UNIFIED = 3
@@ -50,15 +62,21 @@ neighbouring paragraphs.
 
 @dataclass(frozen=True)
 class Variant:
-    """One reviewer's context budget."""
+    """One reviewer's context budget.
+
+    ``withholds_generated`` replaces declared-generated paths with a marker;
+    when false the declaration is ignored. False is the default because it is
+    the one that can never hide a change.
+    """
 
     name: str
     code_unified: int
     total_cap: int
+    withholds_generated: bool = False
 
 
 VARIANTS = (
-    Variant("quality", code_unified=80, total_cap=300_000),
+    Variant("quality", code_unified=80, total_cap=300_000, withholds_generated=True),
     Variant("security", code_unified=120, total_cap=400_000),
 )
 
@@ -109,6 +127,24 @@ plugin has a file at either path; note that a migration moves both under
 omitted (see :data:`EXCLUDES`).
 """
 
+GENERATED_ATTRIBUTE = "linguist-generated"
+"""The attribute a project sets on its committed generated output.
+
+It is GitHub's own convention -- the PR view already collapses these files --
+so a project declares its generated paths once, in ``.gitattributes``, and
+both GitHub and the review context honour it. Regenerated JSON, reports and
+plots are checked by a deterministic step or the manual checkpoint, not by a
+code reviewer, and in ``pr.diff`` they only spend the budget real code needs.
+Only committed declarations count: see :func:`info_attributes_declaration`.
+"""
+
+ATTRIBUTES_FILE = ".gitattributes"
+"""Never treated as generated, whatever it declares about itself.
+
+A ``.gitattributes`` change is what decides which files the quality reviewer
+does not see, so at any depth it is diffed like ordinary code.
+"""
+
 OUTPUT_FILES = {"changed-files.txt", "pr.diff"}
 """The only files this script writes into a variant directory."""
 
@@ -133,16 +169,38 @@ OMISSION_MARKER = (
     "[PROCESS ARTIFACT — {path} deliberately not shown; "
     "see review_context.py → OMIT_PATTERNS]\n"
 )
-"""The two markers deliberately share no token, so a scan for truncation can
-never match an omission."""
+GENERATED_MARKER = (
+    "[GENERATED — {path} not shown: the project declares it "
+    "linguist-generated in .gitattributes]\n"
+)
+"""Quality variant only. Names the reason, so a reviewer neither reports the
+file as unreviewed nor mistakes it for truncation. "in .gitattributes" is true
+because nothing else is honoured: rules in the clone's ``info/attributes``
+make the attribute unread instead.
+
+No two markers in this module share a token -- ``DIFF TRUNCATED``,
+``PROCESS ARTIFACT``, ``GENERATED`` -- so a scan for one kind can never match
+another."""
 
 
 GIT_TIMEOUT_S = 120
 
 
-def _run(args: list[str], repo: Path) -> bytes:
+def _run(
+    args: list[str],
+    repo: Path,
+    stdin: bytes | None = None,
+    env: dict[str, str] | None = None,
+) -> bytes:
     """Run a git command in ``repo`` and return its raw stdout."""
-    result = subprocess.run(args, cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    result = subprocess.run(
+        args,
+        cwd=repo,
+        input=stdin,
+        env=env,
+        capture_output=True,
+        timeout=GIT_TIMEOUT_S,
+    )
     if result.returncode != 0:
         detail = result.stderr.decode(errors="replace").strip()
         raise RuntimeError(f"{' '.join(args)} failed ({result.returncode}): {detail}")
@@ -242,8 +300,8 @@ def name_status_z(repo: Path, base: str) -> bytes:
     )
 
 
-def changed_paths(name_status_z_out: bytes) -> list[str]:
-    """Every changed path in the range, sorted; renames report their new path.
+def _entries(name_status_z_out: bytes) -> list[tuple[bytes, str]]:
+    """``(status, path)`` per changed file; renames report their new path.
 
     Reads NUL-delimited fields: a status, then one path, except an R/C status
     which is followed by the old path and then the new one. The new path is the
@@ -251,7 +309,7 @@ def changed_paths(name_status_z_out: bytes) -> list[str]:
     old path is never lost to the reviewer.
     """
     fields = name_status_z_out.split(b"\0")
-    paths = set()
+    entries = []
     i = 0
     while i < len(fields):
         status = fields[i]
@@ -261,9 +319,23 @@ def changed_paths(name_status_z_out: bytes) -> list[str]:
         wanted = i + 2 if status[:1] in (b"R", b"C") else i + 1
         if wanted >= len(fields):
             break
-        paths.add(fields[wanted].decode(errors="replace"))
+        entries.append((status, fields[wanted].decode(errors="replace")))
         i = wanted + 1
-    return sorted(paths)
+    return entries
+
+
+def changed_paths(name_status_z_out: bytes) -> list[str]:
+    """Every changed path in the range, sorted; renames report their new path."""
+    return sorted({path for _, path in _entries(name_status_z_out)})
+
+
+def arrived_paths(name_status_z_out: bytes) -> set[str]:
+    """New paths of renames and copies: content that came from elsewhere."""
+    return {
+        path
+        for status, path in _entries(name_status_z_out)
+        if status[:1] in (b"R", b"C")
+    }
 
 
 def file_diff(repo: Path, base: str, path: str, unified: int) -> bytes:
@@ -283,6 +355,161 @@ def file_diff(repo: Path, base: str, path: str, unified: int) -> bytes:
         ],
         repo,
     )
+
+
+@dataclass(frozen=True)
+class GeneratedPaths:
+    """The changed paths the project declares generated at the PR head.
+
+    ``unread`` is why the attribute could not be read, or ``None`` when it
+    was. Unread means nothing is treated as generated: a review that diffs
+    too much is truncated visibly, one that withholds code it should not have
+    is wrong silently.
+    """
+
+    paths: frozenset[str]
+    unread: str | None = None
+
+
+def _declares_generated(value: bytes) -> bool:
+    """Read a ``check-attr`` value the way GitHub's Linguist does.
+
+    Set (``linguist-generated``) or any value but ``false`` marks a path
+    generated; unset (``-linguist-generated``), ``=false`` and unspecified do
+    not -- so a nested ``.gitattributes`` can carve an exception out of a
+    broader pattern, and a project sees the same files collapsed on GitHub as
+    withheld here.
+    """
+    return value not in (b"unspecified", b"unset", b"false")
+
+
+def check_attr_generated(repo: Path, paths: list[str], source: str) -> frozenset[str]:
+    """The ``paths`` git reports as generated, reading attributes per ``source``.
+
+    ``source`` is a ``check-attr`` option: ``--source=<tree-ish>`` or
+    ``--cached``. git itself resolves nested files, negation and precedence;
+    nothing here parses ``.gitattributes``. The global and system attribute
+    files are switched off because they belong to the machine, not the
+    project -- the context should be a function of the commit. The clone's
+    ``info/attributes`` cannot be switched off; :func:`read_generated` checks
+    it first.
+    """
+    if not paths:
+        return frozenset()
+    sent = [os.fsencode(path) for path in paths]
+    out = _run(
+        [
+            "git",
+            "-c",
+            f"core.attributesFile={os.devnull}",
+            "check-attr",
+            "-z",
+            "--stdin",
+            source,
+            GENERATED_ATTRIBUTE,
+        ],
+        repo,
+        stdin=b"".join(p + b"\0" for p in sent),
+        env={**os.environ, "GIT_ATTR_NOSYSTEM": "1"},
+    )
+    fields = out.split(b"\0")[:-1]
+    records = [fields[i : i + 3] for i in range(0, len(fields), 3)]
+    # One record per path, in order. Anything else is output this parser does
+    # not understand, and guessing would decide what a reviewer never sees.
+    if len(records) != len(sent) or any(
+        len(rec) != 3 or rec[0] != path for rec, path in zip(records, sent, strict=True)
+    ):
+        raise RuntimeError("git check-attr returned output this script cannot read")
+    return frozenset(
+        path
+        for path, rec in zip(paths, records, strict=True)
+        if _declares_generated(rec[2])
+    )
+
+
+def info_attributes_declaration(repo: Path) -> str | None:
+    """Why the clone's own ``info/attributes`` rules the attribute out, or None.
+
+    git reads that file on top of the commit's ``.gitattributes`` and offers
+    no switch to stop it. It is unversioned, shared by every worktree of the
+    clone and writable by the author's own session, so a rule there could
+    decide what a reviewer sees with no committed trace -- directly, or
+    through a macro the commit defines. Any line that is not blank or a
+    comment therefore makes the attribute unread. Resolved with
+    ``--git-path`` so a linked worktree finds the common directory's file.
+    """
+    location = _run(["git", "rev-parse", "--git-path", "info/attributes"], repo)
+    path = repo / os.fsdecode(location.strip())
+    try:
+        text = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith(b"#"):
+            return f"{path} holds attribute rules, which no commit records"
+    return None
+
+
+_NO_SOURCE_OPTION = re.compile(r"unknown option [`'\"]?source")
+"""How git before 2.40 rejects ``check-attr --source``."""
+
+
+def read_generated(repo: Path, paths: list[str], head: str = "HEAD") -> GeneratedPaths:
+    """Which of ``paths`` are ``linguist-generated`` as of ``head``.
+
+    Read from the PR head's tree (``--source``), not the checkout: the diff
+    being reviewed is ``base...HEAD``, so an uncommitted ``.gitattributes``
+    edit must not change what the reviewers see, and a PR that declares new
+    output generated is read with the declaration it ships. ``--source``
+    needs git 2.40; when git rejects the option as unknown, the index is read
+    instead, but only once it is shown to hold the head's ``.gitattributes``
+    files, so either path reads the same declarations. Any other failure is
+    not an old git and is reported as it is.
+
+    Never raises: a review must not fail because attributes could not be
+    read, but the reason is returned so the summary says so rather than
+    silently diffing everything.
+    """
+    # ValueError covers a path that will not encode or decode: never raise.
+    errors = (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError)
+    try:
+        local = info_attributes_declaration(repo)
+    except errors as exc:
+        return GeneratedPaths(frozenset(), unread=f"info/attributes unreadable: {exc}")
+    if local:
+        return GeneratedPaths(frozenset(), unread=local)
+    try:
+        return GeneratedPaths(check_attr_generated(repo, paths, f"--source={head}"))
+    except errors as exc:
+        if not _NO_SOURCE_OPTION.search(str(exc)):
+            return GeneratedPaths(frozenset(), unread=str(exc))
+    try:
+        staged = _run(
+            [
+                "git",
+                "diff",
+                "--cached",
+                "--name-only",
+                head,
+                "--",
+                f":(top,glob)**/{ATTRIBUTES_FILE}",
+            ],
+            repo,
+        )
+        if staged.strip():
+            raise RuntimeError(
+                f"git has no check-attr --source, and the index's "
+                f"{ATTRIBUTES_FILE} files differ from {head}'s"
+            )
+        return GeneratedPaths(check_attr_generated(repo, paths, "--cached"))
+    except errors as exc:
+        return GeneratedPaths(frozenset(), unread=str(exc))
+
+
+def is_attributes_file(path: str) -> bool:
+    """True for a ``.gitattributes`` file at any depth (see ATTRIBUTES_FILE)."""
+    return PurePosixPath(path).name == ATTRIBUTES_FILE
 
 
 def allocate(sizes: dict[str, int], cap: int) -> dict[str, int]:
@@ -388,6 +615,11 @@ class VariantResult:
     file_count: int
     truncated: list[str]
     omitted: list[str]
+    generated: list[str]
+    """Withheld from this variant as declared generated."""
+    renamed_in: list[str]
+    """Declared generated, but arrived by rename or copy, so diffed anyway."""
+    generated_unread: str | None
 
 
 def clear_variant_dir(directory: Path) -> None:
@@ -417,6 +649,7 @@ def build_variant(
     out_dir: Path,
     status: bytes,
     paths_status: bytes,
+    generated: GeneratedPaths | None = None,
 ) -> VariantResult:
     """Write one variant's ``changed-files.txt`` and ``pr.diff``.
 
@@ -425,6 +658,10 @@ def build_variant(
     parsed from. Both are required deliberately: passing the text form as
     ``paths_status`` parses to no paths at all, which would write an empty
     ``pr.diff`` and silently defeat "no file is ever dropped".
+
+    ``generated`` is read here when not given; :func:`main` reads it once and
+    passes it to both variants so they cannot disagree on what is generated.
+    The variant decides what that means (:attr:`Variant.withholds_generated`).
     """
     directory = out_dir / variant.name
     # Rebuilt from scratch: a surviving pr.diff from an earlier run would be a
@@ -435,18 +672,36 @@ def build_variant(
     directory.chmod(0o700)
 
     paths = changed_paths(paths_status)
+    if generated is None:
+        generated = read_generated(repo, paths)
     omitted = [path for path in paths if is_process_artifact(path)]
     omitted_set = set(omitted)
-    rendered = {
-        path: (
-            OMISSION_MARKER.format(path=path).encode()
-            if path in omitted_set
-            else file_diff(repo, base, path, unified_for(path, variant))
-        )
+    # A process artifact keeps its own, stricter marker ("never open it").
+    # A path that arrived by rename or copy is diffed anyway: moving code into
+    # a declared directory must not be how its edits leave the review.
+    arrived = arrived_paths(paths_status)
+    declared = [
+        path
         for path in paths
-    }
-    # An omitted file's marker counts toward its share like any other content:
-    # it is trivially small, so it never meaningfully taxes the pool.
+        if variant.withholds_generated
+        and path in generated.paths
+        and path not in omitted_set
+        and not is_attributes_file(path)
+    ]
+    withheld = [path for path in declared if path not in arrived]
+    withheld_set = set(withheld)
+
+    def render(path: str) -> bytes:
+        if path in omitted_set:
+            return OMISSION_MARKER.format(path=path).encode()
+        if path in withheld_set:
+            return GENERATED_MARKER.format(path=path).encode()
+        return file_diff(repo, base, path, unified_for(path, variant))
+
+    rendered = {path: render(path) for path in paths}
+    # An omitted or withheld file's marker counts toward its share like any
+    # other content: it is trivially small, so it never meaningfully taxes the
+    # pool.
     shares = allocate({p: len(c) for p, c in rendered.items()}, variant.total_cap)
 
     chunks: list[bytes] = []
@@ -473,17 +728,26 @@ def build_variant(
         file_count=len(paths),
         truncated=truncated,
         omitted=omitted,
+        generated=withheld,
+        renamed_in=[path for path in declared if path in arrived],
+        generated_unread=generated.unread,
     )
 
 
 def report(results: list[VariantResult]) -> str:
-    """The summary `/pr-review` reads: paths, budgets, and truncation state."""
+    """The summary `/pr-review` reads: paths, budgets, and truncation state.
+
+    Generated paths and an unread attribute appear only when they occur, so a
+    project that declares nothing gets the summary it always did.
+    """
     lines = []
     for res in results:
+        counts = f"{len(res.truncated)} truncated, {len(res.omitted)} omitted"
+        if res.generated:
+            counts += f", {len(res.generated)} generated withheld"
         lines.append(
             f"{res.variant.name}: {res.file_count} files, "
-            f"{res.total}/{res.variant.total_cap} B, "
-            f"{len(res.truncated)} truncated, {len(res.omitted)} omitted"
+            f"{res.total}/{res.variant.total_cap} B, {counts}"
         )
         lines.append(f"  changed-files: {res.directory / 'changed-files.txt'}")
         lines.append(f"  diff:          {res.directory / 'pr.diff'}")
@@ -491,6 +755,16 @@ def report(results: list[VariantResult]) -> str:
             lines.append(f"  TRUNCATED: {path}")
         for path in res.omitted:
             lines.append(f"  omitted:   {path}")
+        for path in res.generated:
+            lines.append(f"  generated, withheld: {path}")
+        for path in res.renamed_in:
+            lines.append(f"  generated, renamed in — diffed: {path}")
+    unread = sorted({res.generated_unread for res in results if res.generated_unread})
+    for reason in unread:
+        lines.append(
+            f"GENERATED: {GENERATED_ATTRIBUTE} not read, so every changed path "
+            f"was treated as ordinary ({reason})"
+        )
     any_truncated = any(res.truncated for res in results)
     lines.append(f"TRUNCATION: {'yes' if any_truncated else 'none'}")
     return "\n".join(lines)
@@ -539,12 +813,16 @@ def main(argv: list[str] | None = None) -> int:
         base = args.merge_base or merge_base(repo, args.base_ref)
         status = name_status(repo, base)
         paths_status = name_status_z(repo, base)
-        if not changed_paths(paths_status):
+        paths = changed_paths(paths_status)
+        if not paths:
             print(f"No changed files against {base}.", file=sys.stderr)
             return 1
 
+        generated = read_generated(repo, paths)
         results = [
-            build_variant(repo, base, variant, args.out_dir, status, paths_status)
+            build_variant(
+                repo, base, variant, args.out_dir, status, paths_status, generated
+            )
             for variant in VARIANTS
         ]
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:

@@ -10,6 +10,7 @@ copy under test is the copy the skill actually runs.
 """
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -717,6 +718,67 @@ def test_the_deliberate_inclusions_reach_the_reviewer(repo: Path, tmp_path: Path
     assert "-## W7" in diff, "an archive section deletion is worth reviewing"
 
 
+def test_a_lockfile_declared_generated_still_reaches_the_security_reviewer(
+    repo: Path, tmp_path: Path
+):
+    # Marking lockfiles linguist-generated is a common GitHub convention; it
+    # must never cost the security review a dependency change.
+    _commit(
+        repo,
+        {
+            ".gitattributes": "poetry.lock linguist-generated\n",
+            "poetry.lock": '[[package]]\nname = "x"\n',
+        },
+        "seed",
+    )
+    _commit(repo, {"poetry.lock": '[[package]]\nname = "y"\n'}, "bump")
+    security, diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[1])
+    assert 'name = "y"' in diff, "a dependency change is security-relevant"
+    assert security.truncated == []
+    _, quality_diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    assert "[GENERATED — poetry.lock not shown" in quality_diff
+
+
+def test_the_security_variant_ignores_the_declaration_byte_for_byte(
+    repo: Path, tmp_path: Path
+):
+    # The guarantee the security variant had before this feature: every file,
+    # a declared lockfile included, gets at least cap / file count. With the
+    # cap full, the lockfile's share -- and the whole pr.diff -- must not move.
+    lock = "".join(f'name = "p{i}"\n' for i in range(400))
+    _commit(repo, {"poetry.lock": lock}, "seed")
+    _commit(
+        repo,
+        {
+            "poetry.lock": lock.replace('"p', '"q'),
+            "a.py": "x = 1\n" * 3_000,
+            "b.py": "y = 2\n" * 3_000,
+        },
+        "bump and code",
+    )
+    base = _rev(repo, "HEAD~1")
+    variant = rc.VARIANTS[1]
+    variant = rc.Variant(variant.name, variant.code_unified, total_cap=9_000)
+    runs = []
+    for name, declared in (("plain", frozenset()), ("declared", {"poetry.lock"})):
+        out = tmp_path / name
+        result = rc.build_variant(
+            repo,
+            base,
+            variant,
+            out,
+            rc.name_status(repo, base),
+            rc.name_status_z(repo, base),
+            rc.GeneratedPaths(frozenset(declared)),
+        )
+        assert result.generated == []
+        runs.append(((out / "security" / "pr.diff").read_bytes(), result.truncated))
+    assert runs[0] == runs[1]
+    diff, truncated = runs[0]
+    assert sorted(truncated) == ["a.py", "b.py", "poetry.lock"], "the cap is full"
+    assert b'-name = "p0"' in diff, "the lockfile keeps its fair share"
+
+
 def test_an_excluded_artifact_is_excluded_in_a_subdirectory_too(
     repo: Path, tmp_path: Path
 ):
@@ -904,3 +966,438 @@ def test_a_chunk_file_is_omitted_for_every_variant(
     diff = (out / variant_name / "pr.diff").read_text()
     assert "secret rationale" not in diff
     assert "PROCESS ARTIFACT" in diff
+
+
+# --- declared generated paths (linguist-generated) ---------------------------
+
+
+def _commit(repo: Path, files: dict[str, str], message: str) -> None:
+    for rel, text in files.items():
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", message)
+
+
+def _build(repo: Path, out: Path, variant, base: str | None = None):
+    """build_variant over HEAD~1...HEAD; returns the result and its pr.diff."""
+    base = base or _rev(repo, "HEAD~1")
+    result = rc.build_variant(
+        repo,
+        base,
+        variant,
+        out,
+        rc.name_status(repo, base),
+        rc.name_status_z(repo, base),
+    )
+    return result, (out / variant.name / "pr.diff").read_text()
+
+
+def _git_supports_check_attr_source() -> bool:
+    out = subprocess.run(
+        ["git", "--version"], check=True, capture_output=True, text=True
+    ).stdout
+    match = re.search(r"(\d+)\.(\d+)", out)
+    if match is None:
+        return False
+    return (int(match[1]), int(match[2])) >= (2, 40)
+
+
+def test_quality_withholds_a_generated_path_and_security_diffs_it(
+    repo: Path, tmp_path: Path, capsys
+):
+    # Issue #18's case: regenerated output spending the budget real code needs.
+    # Quality never reads it; security ignores the declaration.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    _commit(
+        repo,
+        {"out/scene.json": '{"room": 1}\n' * 500, "keep.py": "print('changed')\n"},
+        "regenerate",
+    )
+    out = tmp_path / "ctx"
+    code = rc.main(
+        [
+            "--out-dir",
+            str(out),
+            "--repo",
+            str(repo),
+            "--merge-base",
+            _rev(repo, "HEAD~1"),
+        ]
+    )
+
+    assert code == 0
+    printed = capsys.readouterr().out
+    for variant in rc.VARIANTS:
+        listed = (out / variant.name / "changed-files.txt").read_text()
+        assert "A\tout/scene.json" in listed, "scope must stay visible"
+    quality = (out / "quality" / "pr.diff").read_text()
+    assert '"room"' not in quality
+    assert "[GENERATED — out/scene.json not shown" in quality
+    assert "print('changed')" in quality
+    security = (out / "security" / "pr.diff").read_text()
+    assert "GENERATED" not in security
+    assert '"room"' in security
+    assert printed.count("1 generated withheld") == 1
+    assert printed.count("  generated, withheld: out/scene.json") == 1
+    assert printed.rstrip().endswith("TRUNCATION: none")
+
+
+def test_negation_and_a_nested_gitattributes_are_respected(repo: Path):
+    # git resolves these, not this script; the test pins that git is the one
+    # asked, with Linguist's reading of each value.
+    _commit(
+        repo,
+        {
+            ".gitattributes": (
+                "out/** linguist-generated\n"
+                "out/keep/** -linguist-generated\n"
+                "*.svg linguist-generated=true\n"
+                "notes.txt linguist-generated=false\n"
+            ),
+            "sub/.gitattributes": "gen.json linguist-generated\n",
+        },
+        "declare",
+    )
+    paths = [
+        "out/a.json",
+        "out/keep/b.json",
+        "sub/gen.json",
+        "sub/other.json",
+        "plots/fit.svg",
+        "notes.txt",
+        "src/app.py",
+    ]
+    result = rc.read_generated(repo, paths)
+    assert result.unread is None
+    assert result.paths == {"out/a.json", "sub/gen.json", "plots/fit.svg"}
+
+
+@pytest.mark.parametrize("variant", rc.VARIANTS, ids=lambda v: v.name)
+def test_no_attributes_means_no_change_in_output(repo: Path, tmp_path: Path, variant):
+    # A project that declares nothing gets what it got before: every path
+    # diffed in alphabetical order, and the summary's lines unchanged.
+    _commit(repo, {".gitattributes": "*.sh text eol=lf\n"}, "unrelated attribute")
+    _commit(repo, {"keep.py": "print('changed')\n", "doc.md": "# doc\n"}, "work")
+    base = _rev(repo, "HEAD~1")
+
+    out = tmp_path / "ctx"
+    result, _ = _build(repo, out, variant)
+    expected = b"".join(
+        rc.file_diff(repo, base, path, rc.unified_for(path, variant))
+        for path in ["doc.md", "keep.py"]
+    )
+    assert (out / variant.name / "pr.diff").read_bytes() == expected
+    assert (result.generated, result.generated_unread) == ([], None)
+    lines = rc.report([result]).splitlines()
+    assert lines[0].endswith("0 truncated, 0 omitted")
+    # Line prefixes, not substrings: tmp_path's own name may say "generated".
+    assert not [ln for ln in lines if ln.startswith(("  generated", "GENERATED:"))]
+
+
+@pytest.mark.skipif(
+    not _git_supports_check_attr_source(),
+    reason="reads at HEAD through check-attr --source, which needs git 2.40",
+)
+def test_the_attribute_is_read_for_the_pr_head_not_the_checkout(repo: Path):
+    # The diff is base...HEAD, so the declarations are HEAD's: an uncommitted
+    # .gitattributes edit, staged or not, changes nothing either way. The
+    # staged half is what --source (git 2.40+) buys over reading the index.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    (repo / ".gitattributes").write_text("gen/** linguist-generated\n")
+    paths = ["out/a.json", "gen/b.json"]
+    assert rc.read_generated(repo, paths).paths == {"out/a.json"}
+    _git(repo, "add", ".gitattributes")
+    assert rc.read_generated(repo, paths).paths == {"out/a.json"}
+
+
+def test_a_declaration_the_head_drops_is_no_longer_honoured(repo: Path, tmp_path: Path):
+    # Base declared it, the head does not: the head wins, so the file is diffed.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    _commit(repo, {".gitattributes": "", "out/a.json": "{}\n"}, "undeclare")
+    result, diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    assert result.generated == []
+    assert "+{}" in diff
+
+
+def test_the_gitattributes_change_itself_always_reaches_the_reviewer(
+    repo: Path, tmp_path: Path
+):
+    # It decides what the reviewers do not see, so it cannot hide itself --
+    # and a PR that declares its own output generated is read with it.
+    _commit(
+        repo,
+        {
+            ".gitattributes": (
+                "out/** linguist-generated\n.gitattributes linguist-generated\n"
+            ),
+            "out/a.json": "{}\n",
+        },
+        "declare and generate",
+    )
+    result, diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    assert result.generated == ["out/a.json"]
+    assert "+out/** linguist-generated" in diff
+
+
+def test_a_nested_gitattributes_that_declares_itself_generated_is_diffed(
+    repo: Path, tmp_path: Path
+):
+    _commit(
+        repo,
+        {
+            "sub/.gitattributes": (
+                ".gitattributes linguist-generated\n*.json linguist-generated\n"
+            )
+        },
+        "nested declaration",
+    )
+    result, diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    assert result.generated == []
+    assert "+*.json linguist-generated" in diff
+
+
+def test_a_rename_into_a_generated_path_is_diffed_and_named(repo: Path, tmp_path: Path):
+    # Moving code into a declared directory must not be how its edits leave
+    # the quality review.
+    _commit(
+        repo,
+        {
+            ".gitattributes": "out/** linguist-generated\n",
+            "src/tool.py": "x = 1\n" * 20,
+        },
+        "seed",
+    )
+    (repo / "out").mkdir()
+    _git(repo, "mv", "src/tool.py", "out/tool.py")
+    _commit(repo, {"out/tool.py": "x = 1\n" * 20 + "token = 'leak'\n"}, "move")
+    out = tmp_path / "ctx"
+
+    quality, quality_diff = _build(repo, out, rc.VARIANTS[0])
+    listed = (out / "quality" / "changed-files.txt").read_text()
+    assert listed.startswith("R")
+    assert (quality.generated, quality.renamed_in) == ([], ["out/tool.py"])
+    assert "+token = 'leak'" in quality_diff
+    assert "GENERATED" not in quality_diff
+    summary = rc.report([quality])
+    assert "  generated, renamed in — diffed: out/tool.py" in summary
+
+    security, security_diff = _build(repo, out, rc.VARIANTS[1])
+    assert (security.generated, security.renamed_in) == ([], [])
+    assert "+token = 'leak'" in security_diff
+
+
+def test_a_declared_path_deleted_in_the_pr(repo: Path, tmp_path: Path):
+    # Listed as a deletion; quality withholds it like any declared path,
+    # security shows the deletion like any other file.
+    _commit(
+        repo,
+        {".gitattributes": "out/** linguist-generated\n", "out/a.json": "{}\n"},
+        "seed",
+    )
+    _git(repo, "rm", "-q", "out/a.json")
+    _git(repo, "commit", "-qm", "drop output")
+    out = tmp_path / "ctx"
+
+    quality, quality_diff = _build(repo, out, rc.VARIANTS[0])
+    assert "D\tout/a.json" in (out / "quality" / "changed-files.txt").read_text()
+    assert quality.generated == ["out/a.json"]
+    assert "[GENERATED — out/a.json not shown" in quality_diff
+
+    security, security_diff = _build(repo, out, rc.VARIANTS[1])
+    assert security.generated == []
+    assert "deleted file mode" in security_diff
+
+
+def test_a_process_artifact_keeps_its_own_marker_when_also_generated(
+    repo: Path, tmp_path: Path
+):
+    _commit(repo, {".gitattributes": "docs/** linguist-generated\n"}, "declare")
+    _commit(repo, {"docs/features/w8/chunks/1-thing.md": "secret rationale\n"}, "c")
+    for variant in rc.VARIANTS:
+        result, diff = _build(repo, tmp_path / "ctx", variant)
+        assert result.omitted == ["docs/features/w8/chunks/1-thing.md"]
+        assert result.generated == []
+        assert "PROCESS ARTIFACT" in diff and "GENERATED" not in diff
+        assert "secret rationale" not in diff
+
+
+def test_a_declaration_in_info_attributes_makes_the_attribute_unread(
+    repo: Path, tmp_path: Path, capsys
+):
+    # Unversioned and writable by the author's session: it must not decide
+    # what a reviewer sees, and the marker could not truthfully name it.
+    _commit(repo, {"out/a.json": '{"room": 1}\n'}, "generate")
+    info = repo / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("* linguist-generated\n")
+
+    result = rc.read_generated(repo, ["out/a.json"])
+    assert result.paths == frozenset()
+    assert result.unread
+    assert "info/attributes holds attribute rules" in result.unread
+
+    out = tmp_path / "ctx"
+    code = rc.main(
+        [
+            "--out-dir",
+            str(out),
+            "--repo",
+            str(repo),
+            "--merge-base",
+            _rev(repo, "HEAD~1"),
+        ]
+    )
+    assert code == 0
+    printed = capsys.readouterr().out
+    assert "GENERATED: linguist-generated not read" in printed
+    assert "info/attributes" in printed
+    assert '"room"' in (out / "quality" / "pr.diff").read_text()
+
+
+def test_info_attributes_is_found_from_a_linked_worktree(repo: Path, tmp_path: Path):
+    # Linked worktrees share the common directory's info/attributes.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    linked = tmp_path / "linked"
+    _git(repo, "worktree", "add", "-q", str(linked), "-b", "linked")
+    assert rc.read_generated(linked, ["out/a.json"]).paths == {"out/a.json"}
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("x -linguist-generated\n")
+    result = rc.read_generated(linked, ["out/a.json"])
+    assert result.paths == frozenset()
+    assert result.unread
+
+
+def test_any_rule_in_info_attributes_makes_the_attribute_unread(repo: Path):
+    # A macro the commit defines could set the attribute from a line that
+    # never names it, so any rule at all counts.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("*.bin binary\n")
+    result = rc.read_generated(repo, ["out/a.json"])
+    assert result.paths == frozenset()
+    assert result.unread
+
+
+def test_an_info_attributes_of_comments_and_blanks_is_still_read(repo: Path):
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text(
+        "# git's sample file\n\n   \n  # indented comment\n"
+    )
+    result = rc.read_generated(repo, ["out/a.json"])
+    assert result == rc.GeneratedPaths(frozenset({"out/a.json"}))
+
+
+def test_paths_that_are_not_utf8_never_make_reading_raise(repo: Path, monkeypatch):
+    # "Never raises" includes a path that does not round-trip through UTF-8,
+    # whether it is a changed path or the clone's own git directory.
+    _commit(repo, {".gitattributes": "*.json linguist-generated\n"}, "declare")
+    assert rc.read_generated(repo, ["\udcff.json"]).paths == {"\udcff.json"}
+
+    real = rc._run
+
+    def odd_git_dir(args, repo, **kwargs):
+        if "--git-path" in args:
+            return b"\xff-not-utf8/info/attributes\n"
+        return real(args, repo, **kwargs)
+
+    monkeypatch.setattr(rc, "_run", odd_git_dir)
+    assert rc.read_generated(repo, ["a.json"]) == rc.GeneratedPaths(
+        frozenset({"a.json"})
+    )
+
+
+def _without_source_option(monkeypatch) -> None:
+    """Make git behave like a release before 2.40, which has no --source."""
+    real = rc._run
+
+    def old_git(args, repo, **kwargs):
+        if any(arg.startswith("--source") for arg in args):
+            raise RuntimeError("error: unknown option `source'")
+        return real(args, repo, **kwargs)
+
+    monkeypatch.setattr(rc, "_run", old_git)
+
+
+def test_older_git_reads_the_index_when_it_holds_the_heads_attributes(
+    repo: Path, monkeypatch
+):
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    (repo / ".gitattributes").write_text("")  # unstaged: the index is still HEAD's
+    _without_source_option(monkeypatch)
+    result = rc.read_generated(repo, ["out/a.json", "src/b.py"])
+    assert result == rc.GeneratedPaths(frozenset({"out/a.json"}))
+
+
+def test_older_git_refuses_an_index_that_differs_from_the_head(repo: Path, monkeypatch):
+    # The index would answer for a tree that is not the one under review.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    (repo / ".gitattributes").write_text("")
+    _git(repo, "add", ".gitattributes")
+    _without_source_option(monkeypatch)
+    result = rc.read_generated(repo, ["out/a.json"])
+    assert result.paths == frozenset()
+    assert result.unread and "differ from HEAD" in result.unread
+
+
+def test_only_a_missing_source_option_falls_back_to_the_index(repo: Path, monkeypatch):
+    # Any other --source failure is reported as itself, not retried as old git.
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    real = rc._run
+    calls: list[list[str]] = []
+
+    def failing_source(args, repo, **kwargs):
+        calls.append(args)
+        if any(arg.startswith("--source") for arg in args):
+            raise RuntimeError("fatal: HEAD: not a valid tree-ish source")
+        return real(args, repo, **kwargs)
+
+    monkeypatch.setattr(rc, "_run", failing_source)
+    result = rc.read_generated(repo, ["out/a.json"])
+    assert result.paths == frozenset()
+    assert result.unread == "fatal: HEAD: not a valid tree-ish source"
+    assert not any("--cached" in args for args in calls)
+
+
+def test_unreadable_attributes_never_fail_the_review_and_say_so(
+    repo: Path, tmp_path: Path, monkeypatch, capsys
+):
+    _commit(repo, {".gitattributes": "out/** linguist-generated\n"}, "declare")
+    _commit(repo, {"out/a.json": '{"room": 1}\n'}, "generate")
+    real = rc._run
+
+    def no_check_attr(args, repo, **kwargs):
+        if "check-attr" in args:
+            raise RuntimeError("git check-attr exploded")
+        return real(args, repo, **kwargs)
+
+    monkeypatch.setattr(rc, "_run", no_check_attr)
+    out = tmp_path / "ctx"
+    code = rc.main(
+        [
+            "--out-dir",
+            str(out),
+            "--repo",
+            str(repo),
+            "--merge-base",
+            _rev(repo, "HEAD~1"),
+        ]
+    )
+
+    assert code == 0
+    printed = capsys.readouterr().out
+    assert "GENERATED: linguist-generated not read" in printed
+    assert "git check-attr exploded" in printed
+    assert printed.rstrip().endswith("TRUNCATION: none")
+    for variant in rc.VARIANTS:
+        assert '"room"' in (out / variant.name / "pr.diff").read_text()
+
+
+def test_the_generated_marker_shares_no_token_with_the_others():
+    generated = rc.GENERATED_MARKER.format(path="out/a.json")
+    assert "TRUNCATED" not in generated
+    assert "PROCESS ARTIFACT" not in generated
+    for other in (rc.TRUNCATION_MARKER, rc.UNAVAILABLE_MARKER, rc.OMISSION_MARKER):
+        assert "GENERATED" not in other

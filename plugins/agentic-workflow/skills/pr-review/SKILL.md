@@ -68,9 +68,13 @@ why: per-variant budgets, 3 lines of context for prose, max-min fair
 allocation so no changed file is dropped or truncated while budget goes
 unspent, and process artifacts (chunk files, audit reports) listed in
 `changed-files.txt` but replaced in `pr.diff` by a `[PROCESS ARTIFACT …]`
-line. Don't hand-assemble the context or edit its output — a wrong budget or
-omission is a change to `review_context.py`, in its own PR. Its summary
-names both variants' files and ends with `TRUNCATION: yes|none`.
+line. Paths the project marks `linguist-generated` get a `[GENERATED …]`
+line in the quality variant; the security variant diffs them like any other
+file. Don't hand-assemble the context or edit its output — a
+wrong budget or omission is a change to `review_context.py`, in its own PR.
+Its summary names both variants' files and ends with `TRUNCATION: yes|none`;
+a `GENERATED:` line above it means the attribute could not be read and no
+path was treated as generated — say so in step 6.
 
 ## 3. Spawn both reviewers in parallel
 
@@ -121,7 +125,8 @@ it **before** reporting:
   code, config or invariant content) → say so in step 6, naming the region and
   why, rather than letting the marker pass unaddressed.
 
-A `[PROCESS ARTIFACT …]` line is not truncation and needs no follow-up.
+A `[PROCESS ARTIFACT …]` or `[GENERATED …]` line is not truncation and needs
+no follow-up.
 
 ## 6. Report
 
@@ -131,7 +136,8 @@ A `[PROCESS ARTIFACT …]` line is not truncation and needs no follow-up.
 3. **Security**: PASS / FAIL / "review did not run", and the model it ran on.
    Name any fallback in both, so a run below the recommendation is never
    silent.
-4. Truncation: none, or what step 5 concluded.
+4. Truncation: none, or what step 5 concluded. Then, if any, how many and
+   which paths were withheld from the quality diff as declared generated.
 5. Next step: → the `fix-review` skill (it self-fetches both reports) when
    either report carries a blocking issue, a security FAIL, a `## Needs
    broader manual review` item, or a security-relevant non-blocking finding —
