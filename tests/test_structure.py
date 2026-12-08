@@ -342,7 +342,9 @@ EXTERNAL_AGENTS = {
 # #28) is written before the split it specifies, so it names the commands that
 # issues #30 and #32 create. No other file may run ahead of a plugin, and no
 # other phrasing may. `test_a_planned_name_is_still_only_planned` fails an
-# entry once its command exists, so this empties itself as those issues land.
+# entry once its plugin exists, under whatever skill names it shipped, so
+# this empties itself as those issues land. From then on the command resolves
+# like any other, or fails as a name that was never built.
 PLANNED: dict[str, dict[str, frozenset[str]]] = {
     "plugins/agentic-workflow/reference/brief.md": {
         "programmer": frozenset({"fix"}),
@@ -454,37 +456,63 @@ def test_every_skill_agent_and_command_named_exists(path: Path):
 def test_a_planned_name_passes_only_as_planned():
     """The allowance is one command of one plugin, in the qualified form.
     It lets through no other command of that plugin and no other phrasing,
-    and a file with no entry in `PLANNED` is checked as before."""
-    planned = {"programmer": frozenset({"fix"})}
-    assert _unresolved("`/programmer:fix`")
-    assert not _unresolved("`/programmer:fix`", planned)
-    assert _unresolved("`/programmer:deploy`", planned)
-    assert _unresolved("`/programming-team:fix`", planned)
-    assert _unresolved("the `fix` skill", planned)
-    assert _unresolved("the `programmer` agent", planned)
+    and a file with no entry in `PLANNED` is checked as before. The names
+    are invented, so that nothing here changes when a planned plugin lands:
+    the staleness test below is the one that fires then."""
+    planned = {"ghost": frozenset({"haunt"})}
+    assert _unresolved("`/ghost:haunt`")
+    assert not _unresolved("`/ghost:haunt`", planned)
+    assert _unresolved("`/ghost:vanish`", planned)
+    assert _unresolved("`/spectre:haunt`", planned)
+    assert _unresolved("the `haunt` skill", planned)
+    assert _unresolved("the `ghost` agent", planned)
+
+
+def _stale_planned(
+    by_plugin: Mapping[str, frozenset[str]], text: str, plugins: Collection[str]
+) -> list[str]:
+    """Why one file's entry in ``PLANNED`` should go, given the file's text
+    and the plugins that exist; empty while the entry still holds."""
+    named = set(QUALIFIED_RE.findall(text))
+    stale = []
+    for plugin, names in by_plugin.items():
+        if plugin in plugins:
+            stale.append(f"the plugin `{plugin}` exists now")
+            continue
+        stale += [
+            f"`/{plugin}:{name}` is not named there"
+            for name in sorted(names)
+            if (plugin, name) not in named
+        ]
+    return stale
 
 
 def test_a_planned_name_is_still_only_planned():
     """An allowance with nothing to remove it outlives its reason. An entry
     is stale when its file is no longer one the scan reads, when the file no
-    longer names the command, or when the command now exists and resolves
-    without help."""
+    longer names the command, or when the plugin exists at all: its commands
+    then resolve without help, and one it did not ship is a real finding."""
     prose = {_rel(p) for p in _prose_files()}
-    defined = _invocable_by_plugin()
     stale = []
     for rel, by_plugin in PLANNED.items():
         if rel not in prose:
             stale.append(f"{rel} is not a file the scan reads")
             continue
         text = (REPO / rel).read_text()
-        for plugin, names in by_plugin.items():
-            for name in sorted(names):
-                command = f"/{plugin}:{name}"
-                if name in defined.get(plugin, frozenset()):
-                    stale.append(f"{rel}: `{command}` exists now")
-                elif command not in text:
-                    stale.append(f"{rel}: `{command}` is not named there")
+        stale += [
+            f"{rel}: {why}" for why in _stale_planned(by_plugin, text, _plugin_names())
+        ]
     assert not stale, f"delete these entries from PLANNED: {stale}"
+
+
+def test_a_planned_entry_goes_stale():
+    planned = {"ghost": frozenset({"haunt"})}
+    assert not _stale_planned(planned, "then `/ghost:haunt`", set())
+    # The plugin shipping ends the allowance, whatever it named its skills.
+    assert _stale_planned(planned, "then `/ghost:haunt`", {"ghost"})
+    # A longer command that starts the same way is not the one planned.
+    assert _stale_planned(planned, "then `/ghost:haunted`", set())
+    assert _stale_planned(planned, "nothing of the kind", set())
 
 
 @pytest.mark.parametrize(
