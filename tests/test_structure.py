@@ -17,7 +17,8 @@ Six checks:
 * every file a skill or agent names under the plugin root exists;
 * every skill, agent or slash command named in another file's text exists,
   in the phrasings listed at section 3 (a name in some other phrasing is not
-  seen);
+  seen). A file that specifies work not done yet may name what that work
+  will create, through `PLANNED`, until it exists;
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that `fix-review`, `retro` and the review-coverage job
   read are pinned in one place;
@@ -336,6 +337,19 @@ EXTERNAL_AGENTS = {
     "general-purpose": "a Claude Code built-in agent",
 }
 
+# Commands that are this repo's to define and do not exist yet, each allowed
+# in one file and only as `/<plugin>:<name>`. The task-brief contract (issue
+# #28) is written before the split it specifies, so it names the commands that
+# issues #30 and #32 create. No other file may run ahead of a plugin, and no
+# other phrasing may. `test_a_planned_name_is_still_only_planned` fails an
+# entry once its command exists, so this empties itself as those issues land.
+PLANNED: dict[str, dict[str, frozenset[str]]] = {
+    "plugins/agentic-workflow/reference/brief.md": {
+        "programmer": frozenset({"fix"}),
+        "programming-team": frozenset({"run"}),
+    },
+}
+
 # The phrasings recognised. A backticked name, or a list of them ("the
 # `roadmap`, `plan` and `handoff` skills"), before "skill(s)" or
 # "(sub)agent(s)", across a line break as prose wraps. A name may carry its
@@ -381,7 +395,12 @@ def _known(
     return name in by_plugin.get(plugin, frozenset()) if plugin else name in bare
 
 
-def _unresolved(text: str) -> list[str]:
+def _unresolved(
+    text: str, planned: Mapping[str, frozenset[str]] | None = None
+) -> list[str]:
+    """What ``text`` names that nothing defines. ``planned`` is the entry
+    ``PLANNED`` holds for the file the text came from, if it has one."""
+    planned = planned or {}
     invocable_by_plugin = _invocable_by_plugin()
     agents_by_plugin = _agents_by_plugin()
     plugins = _plugin_names()
@@ -392,6 +411,8 @@ def _unresolved(text: str) -> list[str]:
     code = " ".join(m.group(0) for m in CODE_RE.finditer(text))
     for source, strict in ((text, False), (code, True)):
         for plugin, name in QUALIFIED_RE.findall(source):
+            if name in planned.get(plugin, frozenset()):
+                continue
             if plugin not in plugins:
                 if strict:
                     bad.append(f"command `/{plugin}:{name}` (no plugin `{plugin}`)")
@@ -422,12 +443,48 @@ def _unresolved(text: str) -> list[str]:
 
 @pytest.mark.parametrize("path", _prose_files(), ids=_rel)
 def test_every_skill_agent_and_command_named_exists(path: Path):
-    unresolved = _unresolved(path.read_text())
+    unresolved = _unresolved(path.read_text(), PLANNED.get(_rel(path)))
     assert not unresolved, (
         f"{_rel(path)} names what no plugin defines: {unresolved}. Rename the "
         "reference, or if it is not this repo's to define, list it in "
         "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason."
     )
+
+
+def test_a_planned_name_passes_only_as_planned():
+    """The allowance is one command of one plugin, in the qualified form.
+    It lets through no other command of that plugin and no other phrasing,
+    and a file with no entry in `PLANNED` is checked as before."""
+    planned = {"programmer": frozenset({"fix"})}
+    assert _unresolved("`/programmer:fix`")
+    assert not _unresolved("`/programmer:fix`", planned)
+    assert _unresolved("`/programmer:deploy`", planned)
+    assert _unresolved("`/programming-team:fix`", planned)
+    assert _unresolved("the `fix` skill", planned)
+    assert _unresolved("the `programmer` agent", planned)
+
+
+def test_a_planned_name_is_still_only_planned():
+    """An allowance with nothing to remove it outlives its reason. An entry
+    is stale when its file is no longer one the scan reads, when the file no
+    longer names the command, or when the command now exists and resolves
+    without help."""
+    prose = {_rel(p) for p in _prose_files()}
+    defined = _invocable_by_plugin()
+    stale = []
+    for rel, by_plugin in PLANNED.items():
+        if rel not in prose:
+            stale.append(f"{rel} is not a file the scan reads")
+            continue
+        text = (REPO / rel).read_text()
+        for plugin, names in by_plugin.items():
+            for name in sorted(names):
+                command = f"/{plugin}:{name}"
+                if name in defined.get(plugin, frozenset()):
+                    stale.append(f"{rel}: `{command}` exists now")
+                elif command not in text:
+                    stale.append(f"{rel}: `{command}` is not named there")
+    assert not stale, f"delete these entries from PLANNED: {stale}"
 
 
 @pytest.mark.parametrize(
