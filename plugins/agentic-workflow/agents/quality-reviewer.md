@@ -31,8 +31,8 @@ Focus on:
 - correctness
 - likely bugs
 - regressions
-- edge cases
-- missing or weak tests
+- edge cases in inputs the system can actually receive
+- missing or weak tests, by the same bar
 - maintainability
 - type safety
 - confusing behavior changes
