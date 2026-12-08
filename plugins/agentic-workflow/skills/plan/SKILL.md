@@ -107,10 +107,18 @@ unstated is what the reviewers find, one round at a time.
    what the code shows. With no spec line, derive them: what must be refused
    (an unauthorised caller, a cross-boundary read, a reused token, a double
    submit), what prior behaviour must not regress, and which
-   `docs/weak-spots.md` rows this chunk's surface touches. An invariant that
-   is really a product call is a question, not a conclusion.
-4. **Ask everything, once.** Scope, edge cases, library choices, UI, what is
-   explicitly out — gather it all and ask in one pass with `AskUserQuestion`.
+   `docs/weak-spots.md` rows this chunk's surface touches. A spec invariant
+   stands; add none for an input the system cannot actually receive, unless
+   a `docs/weak-spots.md` row or an `AGENTS.md` domain rule requires it. It
+   can receive real data (stored or hand-edited included), anything from a
+   real caller, and anything over a trust boundary, where a request, upload,
+   webhook or stored value is attacker-chosen in full, whatever the
+   project's own client sends; if in doubt, it can. An auth, token or
+   cross-boundary case always gets one. An invariant that is really a
+   product call is a question, not a conclusion.
+4. **Ask everything, once.** Scope, the edge cases the real inputs contain,
+   library choices, UI, what is explicitly out — gather it all and ask in
+   one pass with `AskUserQuestion`.
    Keep asking until nothing is ambiguous. (`--auto`: decide and record.)
 5. **Verify every claim about existing code.** For each "this already
    happens", "X is guarded", `file:line` — open it and confirm the

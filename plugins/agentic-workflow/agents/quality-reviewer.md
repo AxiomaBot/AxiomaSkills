@@ -31,8 +31,11 @@ Focus on:
 - correctness
 - likely bugs
 - regressions
-- edge cases
-- missing or weak tests
+- edge cases in inputs the system can actually receive: anything over a
+  trust boundary is attacker-chosen in full, and if in doubt, it can
+- missing or weak tests, but none for an input the system cannot receive;
+  an auth, token or cross-boundary refusal untested at an entry point
+  always counts
 - maintainability
 - type safety
 - confusing behavior changes
