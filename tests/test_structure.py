@@ -18,7 +18,8 @@ Six checks:
 * every skill, agent or slash command named in another file's text exists,
   in the phrasings listed at section 3 (a name in some other phrasing is not
   seen). A file that specifies work not done yet may name what that work
-  will create, through `PLANNED`, until it exists;
+  will create, through `PLANNED`, until it exists; from then on it may not
+  keep its open points or cite an issue by number;
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that `fix-review`, `retro` and the review-coverage job
   read are pinned in one place;
@@ -449,7 +450,10 @@ def test_every_skill_agent_and_command_named_exists(path: Path):
     assert not unresolved, (
         f"{_rel(path)} names what no plugin defines: {unresolved}. Rename the "
         "reference, or if it is not this repo's to define, list it in "
-        "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason."
+        "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason. A command "
+        "that is this repo's to define and is not built yet is allowed only "
+        "through PLANNED, which is keyed by the path of the one file that "
+        "names it: a file that moved needs its entry re-keyed."
     )
 
 
@@ -502,7 +506,11 @@ def test_a_planned_name_is_still_only_planned():
         stale += [
             f"{rel}: {why}" for why in _stale_planned(by_plugin, text, _plugin_names())
         ]
-    assert not stale, f"delete these entries from PLANNED: {stale}"
+    assert not stale, (
+        f"these entries in PLANNED no longer hold: {stale}. Delete each one, "
+        "or, where the file moved and still names a command whose plugin "
+        "does not exist, re-key that part of the entry to the file's new path."
+    )
 
 
 def test_a_planned_entry_goes_stale():
@@ -513,6 +521,66 @@ def test_a_planned_entry_goes_stale():
     # A longer command that starts the same way is not the one planned.
     assert _stale_planned(planned, "then `/ghost:haunted`", set())
     assert _stale_planned(planned, "nothing of the kind", set())
+
+
+# The contract in `PLANNED` is written before the work it specifies, so it
+# ends with points the owner has yet to settle, and it cites that work by
+# issue number. It also sits in a plugin, so it ships. Its own first paragraph
+# says the move into the `programmer` plugin clears all of that; this holds
+# the move to it, the same way `PLANNED` empties itself. `#<n>`, the
+# placeholder the contract's own rules use, is not a citation, and neither
+# is the anchor of a link.
+OPEN_POINTS_HEADING_RE = re.compile(r"^#+ .*\bopen points for the owner\b", re.I | re.M)
+OPEN_POINT_RE = re.compile(r"\bopen point \d+", re.I)
+ISSUE_NUMBER_RE = re.compile(r"(?<!\w)#\d+\b")
+
+
+def _draft_marks(text: str) -> list[str]:
+    """What in ``text`` belongs to a contract nobody has built from yet;
+    empty once it reads as a file a plugin ships."""
+    marks = []
+    if OPEN_POINTS_HEADING_RE.search(text):
+        marks.append("the section 'Open points for the owner'")
+    pointed = sorted({m.lower() for m in OPEN_POINT_RE.findall(text)})
+    if pointed:
+        marks.append(f"a pointer into that section: {', '.join(pointed)}")
+    cited = sorted(set(ISSUE_NUMBER_RE.findall(text)), key=lambda c: int(c[1:]))
+    if cited:
+        marks.append(f"an issue cited by number: {', '.join(cited)}")
+    return marks
+
+
+def test_a_contract_is_no_draft_once_its_first_plugin_exists():
+    """Passes while the `programmer` plugin does not exist. From then on
+    every `brief.md` a plugin ships must have had its open points folded in
+    and its issue numbers reworded, wherever the file was moved to."""
+    if "programmer" not in _plugin_names():
+        return
+    drafts = {
+        _rel(path): marks
+        for path in _tracked("plugins/*/brief.md")
+        if (marks := _draft_marks(path.read_text()))
+    }
+    assert not drafts, (
+        f"the `programmer` plugin exists, and a contract still reads as a "
+        f"draft: {drafts}. Fold the owner's answers into the sections they "
+        "change, drop the open-points section and every pointer into it, and "
+        "reword each issue number as what that issue built (a released file "
+        "cannot rely on a reader looking an issue up)."
+    )
+
+
+def test_the_marks_of_a_draft_are_found():
+    assert _draft_marks("## 9. Open points for the owner\n\n| 1 | x | y |")
+    assert _draft_marks("the PR opens as a draft (open point 3)")
+    assert _draft_marks("the move (#987) rewords it")
+    assert _draft_marks("issues #987–#989 follow this file")
+    # The placeholders the rules themselves use, a link's anchor, and prose
+    # that only uses the words.
+    assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`")
+    assert not _draft_marks("from free text, issue #n, or a file")
+    assert not _draft_marks("see [the rules](rules.md#3-what-holds)")
+    assert not _draft_marks("no open points remain, and the owner agreed")
 
 
 @pytest.mark.parametrize(

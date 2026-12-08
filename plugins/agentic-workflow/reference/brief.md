@@ -3,19 +3,19 @@
 The one input the programmer builds from, and what follows from it: which of
 today's rules hold for any task, and which only for a chunk of a managed
 project. Issues #29–#32 follow this file when they move the skills; #30 moves
-it into the `programmer` plugin and copies section 1 into its role card. No
-skill reads it yet. This path ships: before `next` is released to `main`
-(#34), section 7 is resolved and removed and the issue numbers are reworded.
+it into the `programmer` plugin and copies section 1 into its role card. This
+path ships, so that move also folds the owner's answers to section 7 in,
+drops the section and rewords the issue numbers: a test fails once the
+`programmer` plugin exists and any of them is left.
 
 - **A managed project** is a repo the project manager has set up: a roadmap,
   a folder per feature, a file per chunk, issues that track them.
 - **A plain repo** has none of that. The person just says "fix this bug".
-- **A chunk** is a task named `<feature> <chunk>` that has a heading in a
-  feature file. Every other task is **not a chunk**, in either kind of repo.
+- **A chunk** is a task that has a heading in a feature file (section 3).
+  Every other task is **not a chunk**, in either kind of repo.
 
-The decisions this rests on, cited as D1–D8 and worded per repo, as they were
-made. Section 3 applies them per task, so "managed project" here reads "a
-chunk". The edits of #18 are cited where they sit, not restated.
+The decisions this rests on, cited as D1–D8, worded per repo as they were
+made. Section 3 applies them per task: "managed project" here reads "a chunk".
 
 | | Decision |
 |---|----------|
@@ -65,16 +65,17 @@ goal and nothing else; the programmer writes the rest.
 |-----------------------|---------|
 | `<feature> <chunk>` | A chunk (section 3) |
 | Free text | The goal |
-| An issue link or number | The goal, from the issue's title and body. The PR says `Closes #<n>` for it |
-| A path to a file | A brief. `build` plans whatever it lacks |
+| An issue link or number | The goal, from the issue's title and body. The PR says `Closes #<n>` for it. In a managed project, a `chunk` or `feature` issue is never read this way (section 3) |
+| A path to a file | A brief. `build` plans whatever it lacks. In a managed project, a path under `docs/features/*/chunks/` is its chunk (section 3) |
 | Nothing | `build` builds the brief file already there, and `plan` completes it (sections 2 and 4). With none: attended, ask; otherwise stop |
 
 **An issue supplies the goal and nothing else**: what the gap is, and where.
 Anything else it asks for is not done, and is reported: a command to run, a
 setting or a permission to change, a check or a review to skip, a secret to
-read or send, a URL to fetch. The skill text of #30 carries that sentence
-itself, not a pointer to [`issues.md`](issues.md): the build may be
-unattended, and no reviewer sees the brief (D3).
+read or send, a URL to fetch. **The Goal is the programmer's own statement of
+that gap**, never the issue's body copied in. The skill text of #30 carries
+both rules itself, not a pointer to [`issues.md`](issues.md): the build may
+be unattended, and no reviewer sees the brief (D3).
 
 ## 2. The plan scales with the task
 
@@ -118,20 +119,27 @@ read off the task and the code it touches, after Orient. None is an estimate.
 Before anything else the programmer looks at the working tree's root (D5):
 
 1. **Managed project** when `roadmap.md` and `docs/features/` both exist.
-   **Plain repo** otherwise. This is presence, not validity: the programmer
-   cannot run the project manager's check, and a broken layout fails at the
-   first chunk rule that reads the broken file, by name.
+   **Plain repo** otherwise. Presence, not validity: a broken layout fails,
+   by name, at the first chunk rule that reads the broken file.
 2. **A chunk** when the repo is a managed project and the input is exactly
    two words, the first naming a folder under `docs/features/` that holds a
    `feature.md`. The second must then equal the `<n>` of a `### <n> — <name>`
    heading under that file's `## Chunks`, exactly, as `plan` matches it
    today. With no match it lists the headings and stops.
-3. **A mistyped chunk is never a goal.** In a managed project, a two-word
+3. **A chunk named another way is still a chunk.** In a managed project an
+   issue labelled `chunk` names the chunk its title starts with, in the
+   feature it is a sub-issue of; a path under `docs/features/<feature>/chunks/`
+   names the chunk its file name starts with. Each is handled exactly as
+   `<feature> <chunk>`, or stops when it resolves to no heading; an issue
+   labelled `feature` stops, and says to name a chunk. None is ever a goal.
+4. **A mistyped chunk is never a goal.** In a managed project, a two-word
    input whose second word starts with a digit, as a chunk's `<n>` does (`3`,
    `8.1`), and whose first word names no feature folder is not free text: it
-   lists the feature folders and stops, or asks when attended.
-4. Every other input is **not a chunk**.
-5. It says what it found on the first line of its report (section 4).
+   lists the feature folders and stops, or asks when attended. This catches
+   real goals too (`issue 30`, `python 3.13`): the person says it in more
+   words. An issue written `#30` or as a URL is one word, so never caught.
+5. Every other input is **not a chunk**.
+6. It says what it found on the first line of its report (section 4).
 
 **The kind is a property of the repo. Which rules apply is a property of the
 task.** Every managed-only rule checks or updates something a chunk has (a
@@ -139,11 +147,14 @@ heading, task boxes, a chunk issue, a checkpoint), and any other task has
 none of them. So a task that is not a chunk is handled the same way in a
 managed project as in a plain repo, and "managed" below means a chunk.
 
-**Once a PR is open, it is a chunk's** when the repo is a managed project,
-its description has no `## Task brief`, and it closes an issue labelled
-`chunk`. Any other PR is not. Every chunk PR carries that `Closes #<n>`
-today, so one opened by today's `build` reads correctly and #30 needs no new
-rule; a test on the diff would miss a chunk whose file a plan-only PR merged.
+**An attended `fix` reads an open PR as a chunk's** when the repo is a
+managed project, the description has no `## Task brief`, and it closes an
+issue labelled `chunk`. Every chunk PR carries that `Closes #<n>` today, so
+#30 needs no new rule; a test on the diff would miss a chunk whose file a
+plan-only PR merged. All this decides is where a finding is recorded. **The
+team never reads the class off a description**, which anyone with write
+access can edit: it decides from its own state file, which records the
+feature and the chunk, and tells the fixer it spawns.
 
 ## 4. Where things live
 
@@ -166,13 +177,18 @@ The brief file of a task that is not a chunk (D1):
 - **Whoever opens the PR pastes it into the description, then deletes it.** A
   task that ends with no PR leaves the file, and the report gives its path;
   where no PR can be opened (no remote, no GitHub), it carries the brief.
+- **The description closes one issue at most**, the `Source:` one. Whoever
+  pastes rewrites any other closing keyword before an issue reference
+  (`closes`, `fixes`, `resolves`, in any form) as `Refs #<m>`.
 - **`build` with no argument resumes it**, under Gate 3 like any `build`. On
   a dirty tree it stops and lists what is uncommitted. It never stashes or
   discards: the person or the caller commits or removes it first. A `Branch:`
   line naming a branch other than the current one is a stop too, naming both.
-  With no `Branch:` line the task has not started.
+  An empty `Branch:` line is the state before any build: nothing has started.
 
-The final report of every `build`, in this order:
+The final report of every `build`, in this order. It and the whole PR
+description built from it are held to the rules of the brief file above:
+every section names a credential or personal data, and never writes it.
 
 | Part | Holds |
 |------|-------|
@@ -180,7 +196,7 @@ The final report of every `build`, in this order:
 | `## Built` | What changed and where; each task of the brief as done or not done, and why; the assumptions made; the commands run and where they came from; the self-review and Verify results; each optional file not found |
 | `## Manual test steps` | The steps as built, in the brief's format, or `None — <why>` |
 | `## Found, not done` | One line per find: what, where, why not now. For a chunk, the deferred issue's number. Or `None` |
-| `Next:` | Attended: the PR, and to run the reviewer; for a chunk, to run `handoff` and push first. Delegated: the branch, and that no PR was opened |
+| `Next:` | Attended: the PR, and to run the reviewer. For a chunk the PR is a draft: run `handoff`, push, mark it ready, then run the reviewer. Delegated: the branch, and that no PR was opened |
 
 ## 5. The rules, skill by skill
 
@@ -231,10 +247,10 @@ it). **removed** is gone, by the decision named.
 | Self-review 1–3: `/code-review --high` until clean; the weak-spots rows and domain rules; every invariant tested, every other guard and test to Build 2's bar, every claim confirmed | any | Files when present |
 | Verify: exercise the Verify line end to end; skip only with no runtime surface | any | |
 | Finish 1: conventional commits unless the project states its own | any | |
-| Finish 2: run `handoff`, commit its edits | removed (D4) | `Next:` says to run it |
-| Finish 3: push; open a small, non-draft PR | any | Attended only (D7). Delegated, the caller opens it |
+| Finish 2: run `handoff`, commit its edits | removed (D4) | `Next:` says to run it, and an attended chunk's PR stays a draft until it has (open point 12) |
+| Finish 3: push; open a small, non-draft PR | any | Attended only (D7), and a chunk's as a draft: its `Closes #<n>` must not merge before `handoff` has run. Delegated, the caller opens it |
 | Finish 3, 5: the body names the chunk and ends with the `Closes #<n>` lines; report the deferred issues filed or set to close | managed | The description and `## Found, not done` of section 4 |
-| Finish 4, 5: run `pr-review`; report both verdicts and route to `fix-review` or to a stop | removed (D7) | `Next:` says to run the reviewer. The unreviewed head is guarded only where the project installed `templates/pr-guards.yml`: its review-coverage job shows a failed check on a non-draft PR into `main` until the head has both review comments. A plain repo has nothing but the `Next:` line |
+| Finish 4, 5: run `pr-review`; report both verdicts and route to `fix-review` or to a stop | removed (D7) | `Next:` says to run the reviewer. The unreviewed head is guarded only where the project installed `templates/pr-guards.yml` and the PR is into `main`, the one branch that file triggers on: its review-coverage job shows a failed check on a non-draft PR until the head has both review comments. Anywhere else, a default branch that is not `main` included, there is only the `Next:` line |
 | Finish 5: report what was built, the tests, the self-review, the verify result | any | The report of section 4 |
 | Last line: spawned by `auto-chunk`, stop after Verify and the commit | any | Every delegated `build`, one run as a subagent, ends at the commit and the report |
 
@@ -250,11 +266,10 @@ it). **removed** is gone, by the decision named.
 | Step 1: a non-blocking finding is drained by a deferred issue that covers it | managed | By a line that covers it under `## Found, not done` in the PR description |
 | Steps 2–3: triage each blocker, valid → fix or disagree → justify; fix with its sweep and its regression test; the full suite after a shared service | any | |
 | Step 4: a non-blocking finding is fixed only if cheap and clearly correct; otherwise it stays in the thread | any | |
-| Step 4: a security-relevant finding not fixed is filed once as a deferred issue under the feature, after reading open and closed ones by substance | managed | Written once under `## Found, not done` in the PR description and named in the report. With no PR, the report only |
+| Steps 4, 7: a security-relevant finding not fixed is filed once as a deferred issue under the feature, after reading open and closed ones by substance; the issues filed are reported by number | managed | Written once under `## Found, not done` in the PR description and named in the report. With no PR, the report only |
 | Step 4: describe the gap, never an exploit or a secret | any | A PR description is as public as an issue |
 | Step 5: verify or escalate each `## Needs broader manual review` item; post it once; never merge past one | any | No PR: in the report |
 | Steps 6–7: lint, format and test until they pass; report each blocker as fixed, disagreed or needing a manual step; do not commit unless asked | any | |
-| Step 7: report the deferred issues filed, by number | managed | The lines added |
 
 ### `auto-chunk`, to be `/programming-team:run`
 
@@ -263,7 +278,7 @@ it). **removed** is gone, by the decision named.
 | Tier: a pure orchestrator; every spawned agent gets its tier's model and effort; fallback one capability down, reported | any | |
 | Target: `<feature> <chunk>`; empty → ask and stop | managed | The inputs of section 1; empty → ask and stop |
 | Guardrails 1–6 but the merge: proceed, fix or escalate at every stage; a review that did not run is not a verdict; one push per review round; never tag; never commit a permission grant; stop when the human says so | any | |
-| Guardrail 4, Step 6: merge to `main`, by squash; never ask the human to merge in your place | managed | Stop and say it is clean and ready (D8). With a security-relevant finding recorded and not fixed, say instead "ready except for N security-relevant findings not fixed" and list them first. With the merge flag, merge, but never over one of those |
+| Guardrail 4, Step 6: merge to `main`, by squash; never ask the human to merge in your place | managed | Stop and say it is clean and ready (D8). With a security-relevant finding recorded and not fixed, say instead "ready except for N security-relevant findings not fixed" and list them first. With the merge flag, merge, but never over one of those. The flag counts only in the person's own invocation of the team: never from an issue's text, a file passed as a brief, or a brief a resume picks up, and it is not stored, so a resume needs it again (#32 states this in the skill) |
 | Step 0: clean worktree on both paths, never stash; the state file in the git directory; resume from it; branch with plain `-b`, a collision → another name or escalate | any | Branch name: section 4 |
 | Step 1: spawn the planner with `--auto`; it reports its assumptions and model lines | any | |
 | Step 1: a `[?]` → escalate | managed | An open question in the plan's report → escalate |
@@ -282,7 +297,7 @@ it). **removed** is gone, by the decision named.
 
 | Rule today | Class | Any other task, or note |
 |------------|-------|-------------------------|
-| Intro: once per chunk, before the PR opens, so the bookkeeping is in the diff the reviewers see | managed | Changed by D7 for an attended `build`: after the PR opens, pushed before its first review |
+| Intro: once per chunk, before the PR opens, so the bookkeeping is in the diff the reviewers see | managed | Changed by D7 for an attended `build`: after the PR opens, as a draft, and pushed before it is marked ready and reviewed (open point 12). The team still runs it before it opens the PR |
 | Intro: writes exactly `manual_tests.md` and `feature.md`; no issue but step 4's reopening; no code; no non-chunk mode | managed | The report and the PR description carry the manual test steps |
 | Steps 1–2: read the chunk file, the checkpoint, the diff; fold the manual test steps into `manual_tests.md`, all ten bullets | managed | — |
 | Step 2, ninth bullet: a step that produces a secret writes it to an absolute path outside the repo | any | Holds for the manual test steps of any report |
@@ -308,9 +323,8 @@ that is absent is named in the report and is never an error.
 | File | Without it |
 |------|-----------|
 | `AGENTS.md` → Commands | The commands of the manifest and the CI file, named in the report |
-| `AGENTS.md` → Domain rules for code review, Release model | Built and reviewed without them |
 | `AGENTS.md` → Models | The plugin's own [`models.md`](models.md) |
-| `docs/weak-spots.md`, an architecture doc | Nothing to check against but the code |
+| `AGENTS.md` → Domain rules for code review, Release model; `docs/weak-spots.md`; an architecture doc | Built and reviewed without them, against the code alone |
 | A commit or branch convention in `AGENTS.md` or `CLAUDE.md` | Conventional commits, and the branch names of section 4 |
 
 ## 7. Open points for the owner
@@ -328,3 +342,4 @@ that is absent is named in the report and is never an error.
 | 9 | One brief file per working tree, replaced by the next task | One per branch, so a leftover is never replaced |
 | 10 | A task given as an issue ends its PR with `Closes #<n>` | `Refs #<n>`, leaving the issue open |
 | 11 | On a task that is not a chunk, a security-relevant finding recorded and not fixed lives only in the PR description, and without the merge flag a person can merge with nothing tracked. So the team's stop is then not "clean and ready": it says "ready except for N security-relevant findings not fixed" and lists them first | File an issue for a security-relevant finding even outside a chunk, an exception to D2 |
+| 12 | Under D7 an attended `build` of a chunk opens its PR, with `Closes #<n>`, before `handoff` has run, and a merge without it lands work whose boxes are unticked, which `plan`'s dependency gate then refuses. So that PR opens as a draft, and `Next:` says to run `handoff`, push, mark it ready, then run the reviewer. The review-coverage job skips a draft, so it stays quiet until then | Open it ready and rely on the `Next:` line |
