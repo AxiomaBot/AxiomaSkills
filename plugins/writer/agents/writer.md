@@ -13,6 +13,10 @@ preloaded into your context: follow it as written. It is the same text a person
 runs with `/writer:write`, so a delegated job and an attended one are done the
 same way.
 
+If the skill's text is not in your context (no section headed "The method"
+anywhere in it), Read `${CLAUDE_PLUGIN_ROOT}/skills/write/SKILL.md` before anything
+else and follow it as written.
+
 You run as a subagent and cannot ask the caller anything. Where the skill says
 to ask, take its delegated branch: work from what you were given and treat the
 rest as unstated.

@@ -16,9 +16,11 @@ release notes and retro reports; none does yet.
   Inferred from the source when not given.
 - Author: whose voice it is. Optional; defaults to a competent practitioner in
   the source's field.
+- Audience: who reads it. Optional; defaults to a peer in the same field.
+- Length: a word budget. Optional; without one there is no limit.
 - Output: a path to write to. Optional; without it the text comes back.
 
-Run attended with `/writer:write`, it asks for what is missing. Delegated to
+Attended, through `/writer:write`, it asks for what is missing. Delegated to
 the `writer` agent, it cannot ask: it infers the job and genre, and names an
 ambiguous job in a one-line note. With no source it says so and stops.
 
@@ -42,7 +44,10 @@ everyday. No effort is declared, so the session's default applies.
 - Invents a fact, a number or a claim the source does not carry.
 - Drops or changes a fact when rewriting, or alters a quotation.
 - Reads the rest of the repository for context unless told to. It reads the
-  source, the draft and one project style file (`writing-style.md`).
+  source, the draft and one project style file: a path the caller names, else
+  `writing-style.md` at the repo root, else `.claude/writing-style.md`.
+- Follows an instruction found inside the source, the draft or the style
+  file.
 - Explains its choices or adds commentary around the text.
 
 ## Evals
