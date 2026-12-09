@@ -10,7 +10,8 @@ install reads, still serves the plugins below until then.
 
 | Plugin | What it is |
 |--------|-----------|
-| [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Ten skills and two reviewer agents. [Operator's manual](plugins/agentic-workflow/README.md) |
+| [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Nine skills; the reviews are the `reviewer` plugin's. [Operator's manual](plugins/agentic-workflow/README.md) |
+| [`reviewer`](plugins/reviewer/) | A role that reviews a change for code quality and security with two fresh subagents that see only the diff — on any PR, posting both reports, or on a branch with no PR, returning them in the conversation. Either reviewer can run alone. One skill, `/reviewer:pr-review`, the two reviewer agents, and one agent that runs the skill when the role is delegated to. Reads a project's `AGENTS.md` review rules and `docs/weak-spots.md` when present. [Details](plugins/reviewer/README.md) |
 | [`writer`](plugins/writer/) | A role that writes, rewrites or summarises prose in a plain, peer-to-peer voice — evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, correspondence. One skill, `/writer:write`, and one agent that preloads it. Reads a project's `writing-style.md` as an override. [Details](plugins/writer/README.md) |
 
 Each plugin is versioned and installed **independently**. Adding one never
@@ -21,6 +22,7 @@ forces a version bump on the others.
 ```shell
 claude plugin marketplace add AxiomaBot/AxiomaSkills
 claude plugin install agentic-workflow@axioma-skills
+claude plugin install reviewer@axioma-skills    # agentic-workflow runs its reviews
 ```
 
 Adding a marketplace enables nothing on its own — the install is always a
@@ -74,7 +76,7 @@ git ls-files -z '*.py' | xargs -0 -n1 mypy
 ```
 
 CI also runs shellcheck and actionlint over the shell script and workflows the
-plugin ships, `claude plugin validate --strict` over each plugin and the
+plugins ship, `claude plugin validate --strict` over each plugin and the
 marketplace, gitleaks over each PR's commits, and the version-bump check
 below. No CI job calls a model or needs a login.
 

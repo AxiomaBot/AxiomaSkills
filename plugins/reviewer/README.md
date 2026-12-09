@@ -1,0 +1,124 @@
+# reviewer
+
+A role that reviews a change for code quality and security. Two fresh reviewers
+read only the diff, so neither shares the author's assumptions. It works on any
+PR, yours or a colleague's, on a branch before it has a PR, and in a repository
+that has never seen any other plugin of this marketplace.
+
+It has one skill, `pr-review`, and three agents. `quality-reviewer` and
+`security-reviewer` write the reports. `reviewer` is the delegated entry: it
+preloads the skill and runs it, and the skill spawns the two reviewers, so a
+delegated review is done from the same text as an attended one. The role card
+is [`ROLE.md`](ROLE.md).
+
+## Using it
+
+Attended, run the skill in the main session:
+
+| Form | Command | Where the reports go |
+|------|---------|----------------------|
+| A PR | `/reviewer:pr-review 42` (a number or a URL) | One PR comment each |
+| The current branch | `/reviewer:pr-review` | Its open PR if it has exactly one, else the reply |
+| A branch with no PR | `/reviewer:pr-review --branch feature-x --base main` | The reply; nothing is posted |
+| The current checkout, no posting | `/reviewer:pr-review --branch HEAD` | The reply |
+
+Any form takes `--only quality` or `--only security` to run one reviewer
+alone, and `--model <m>` to raise the reviewers above their recommendation
+(a capability at or above each floor). Without `--base`, a branch is compared
+with the remote's default branch, else `main`, else `master`. The local form
+reviews commits only, and says so when the checkout has uncommitted edits.
+
+Delegated, hand the job to the `reviewer` subagent with the same arguments:
+
+```
+Use the reviewer agent: --branch feature-x --base main --only security.
+```
+
+A subagent cannot ask, so where the skill would ask (several open PRs, no
+base) the agent stops and says what is missing.
+
+Run it after a PR opens and again after every push. A head whose report
+carries a blocking issue, a security FAIL, a "needs broader manual review"
+item or a security-relevant finding has a next step; the report names it.
+This role fixes nothing.
+
+## What the reviewers see
+
+The skill never reviews in its own voice. Instead it:
+
+1. builds a compact diff context with
+   `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`
+   (`changed-files.txt` + `pr.diff`, budgeted per reviewer, with process
+   artifacts such as chunk files listed but withheld from the diff, and
+   declared generated output handled as below);
+2. spawns `quality-reviewer` and `security-reviewer` **in parallel, in one
+   message**, each with only its context's paths, the checkout to read other
+   files from, and the PR number or branch name — no title, no description,
+   no summary of intent, no brief;
+3. delivers each report verbatim, with `Reviewed head: <sha>` and
+   `Reviewed by: <model>` inserted under the H1.
+
+The head is reviewed in a detached worktree outside the repository when the
+current checkout is not that head, so a colleague's PR is reviewed without
+touching your working tree.
+
+**Generated output a project commits** (regenerated data, reports, plots) is
+declared once in `.gitattributes`, the way GitHub already collapses it in a
+PR: `out/** linguist-generated`. The context reads it from the committed
+`.gitattributes` files at the head (any rule in a clone's own
+`info/attributes` switches it off). The quality reviewer gets those files
+listed but not diffed, unless one arrived there by rename or copy; the
+security reviewer gets them diffed like any other file. A `.gitattributes`
+file is never withheld as generated. Whether that output is right is the job
+of a deterministic check (rebuild and compare, a validator), not of the code
+reviewers.
+
+## What it reads from a project
+
+Nothing is required. When present, the reviewers read `AGENTS.md` → "Domain
+rules for code review" and "Release model", and `docs/weak-spots.md`; when
+absent they review against the code alone and say so in one line of their
+Summary. The skill reads `AGENTS.md` → Commands for the project's Python and
+`AGENTS.md` → Models for the model table, and otherwise uses `python3` and
+its own [`reference/models.md`](reference/models.md), a copy of the
+marketplace's table kept byte for byte equal by this repo's tests.
+
+The report headers — `# Code quality review` and `# Security review verdict`,
+with the `Reviewed head:` and `Reviewed by:` lines — are a machine contract.
+The review-coverage template below reads them, and so do a fixing skill and a
+retro where a project has them. Change a header and you sweep every reader.
+
+## Model
+
+The quality reviewer runs on the quality-review tier and the security
+reviewer on the security-review tier: each tier's recommended capability and
+effort, from the project's `AGENTS.md` → Models, else this plugin's copy of
+the table. When the recommended model is not available, the skill falls back
+one capability, never below the floor, and names the fallback on the
+`Reviewed by:` line. The `reviewer` agent itself declares the coding tier
+(`<!-- tier: coding -->`): it orchestrates and does not review, the same tier
+the skill's own floor check uses.
+
+Each agent's `model:` and `effort:` lines are stamped from the table by the
+repo's `scripts/stamp_models.py`, for harnesses that read only the file.
+Passing the model is still the skill's job: if it cannot set it explicitly,
+it spawns on the file's model only when that is the one the table asks for,
+and otherwise reports that instead of spawning.
+
+## Review coverage
+
+Nothing on GitHub runs the reviews, so a push nobody reviewed looks like any
+other. A project that wants that visible can adopt two templates:
+
+| Template | Where it lands |
+|----------|----------------|
+| [`templates/review-coverage.yml`](templates/review-coverage.yml) | `.github/workflows/review-coverage.yml` |
+| [`templates/check_review_coverage.sh`](templates/check_review_coverage.sh) | `scripts/check_review_coverage.sh` (executable) |
+
+The job shows a failed "Review coverage" check on a non-draft PR into `main`
+until the current head has both reports posted by an owner, member or
+collaborator; add any other branch your PRs target to its `branches`. A head
+reviewed with `--only` stays red until the other half is posted. The job
+checks out the base branch and never the PR head, and the first PR that adds
+it fails once, since the script is not on the base branch yet. Both files are
+committed to the project and never regenerated from the plugin.
