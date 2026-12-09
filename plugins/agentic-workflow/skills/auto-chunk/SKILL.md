@@ -52,21 +52,24 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
    matching step. Otherwise: `git fetch origin main`;
    `git checkout -b feat/<feature>-<n>-<slug> origin/main` with plain `-b`,
    never `-B`; a name collision → pick another or escalate.
-1. **Plan.** Spawn a foreground subagent on the planning model: *run the
-   `plan` skill in `--auto` mode for `<feature> <chunk>`; report the
+1. **Plan.** Spawn `programmer:programmer` in the foreground on the
+   planning model: *run the `programmer:plan` skill in `--auto` mode for
+   `<feature> <chunk>`; report the
    assumptions recorded, the `Build model:` and any `Review model:` line, and
    any `[?]` verbatim.* A `[?]` → **escalate**: a product decision with no
    safe default is what the human is still for.
-2. **Build.** Spawn a foreground subagent on the `Build model:`: *run the
-   `build` skill for `<feature> <chunk>`; stop after Verify and the commit —
-   the orchestrator owns the rest.* Tests that cannot pass, or a task blocked
-   outside the plan → **escalate**.
+2. **Build.** Spawn `programmer:programmer` in the foreground on the
+   `Build model:`: *run the `programmer:build` skill for `<feature> <chunk>`;
+   stop after Verify and the commit — the orchestrator owns the rest.*
+   Tests that cannot pass, or a task blocked outside the plan →
+   **escalate**.
 3. **Handoff.** Run the `handoff` skill yourself; stage its two files by
    name, never `git add -A` — this commit carries bookkeeping only, and a
    blanket add sweeps in whatever else the build left behind; commit.
 4. **Open the PR.** Push; open a small, non-draft PR into `main`, its body
-   ending with the `Closes #<n>` lines the `build` skill's step 3 describes
-   (the chunk's issue, and each deferred issue whose task landed). Write
+   ending with the `Closes #<n>` lines the `programmer:build` skill's Finish
+   describes for a chunk (the chunk's issue, and each deferred issue whose
+   task landed). Write
    the state file (PR number, branch, chunk, feature) — **this is the
    first point a run is resumable**, so a crash before it leaves a branch and
    no state file, and re-invoking hits step 0's name-collision rule and
@@ -78,14 +81,14 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
    `Review model:` as `--model`, if it has one). Classify:
    - **Clean** — no blocking issue, security PASS, no unresolved truncation
      marker, and every security-relevant finding **drained**
-     (`fix-review` skill, step 1), all for this head → step 6.
+     (`programmer:fix` skill, step 1), all for this head → step 6.
    - **Blocker, or anything security-relevant and not yet drained** — a
      blocking issue, a security FAIL, a `## Needs broader manual review`
-     item, or a security-relevant non-blocking finding (`fix-review` skill,
-     step 4 defines the class). Spawn a foreground subagent on the
-     fix-review model: *run the `fix-review` skill; both reports are on the
-     PR for head `<sha>`.* Verify, commit, push once, back to
-     `reviewer:pr-review`.
+     item, or a security-relevant non-blocking finding (`programmer:fix`
+     skill, step 4 defines the class). Spawn `programmer:programmer` in the
+     foreground on the fix-review model: *run the `programmer:fix` skill for
+     a chunk; both reports are on the PR for head `<sha>`.* Verify, commit,
+     push once, back to `reviewer:pr-review`.
      It is what verifies, files or escalates the security-relevant ones, so
      never route past it to step 6 on the strength of "no blocking issues".
      Equally, a finding it already drained on an earlier head is **not** a

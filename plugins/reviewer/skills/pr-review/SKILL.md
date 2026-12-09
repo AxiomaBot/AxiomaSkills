@@ -188,8 +188,8 @@ Nothing else in the report changes.
   is posted too, which is correct.
 
 `# Code quality review` and `# Security review verdict` plus those lines are
-the machine contract that other tools read: the `fix-review` skill's fetch
-step and the `retro` skill's review history, where a project has them, and
+the machine contract that other tools read: the `programmer:fix` skill's
+fetch step and the `retro` skill's review history, where a project has them, and
 this plugin's review-coverage template (`templates/review-coverage.yml`,
 which runs `templates/check_review_coverage.sh`). Change a header and you
 sweep all three.
@@ -245,7 +245,7 @@ this follows the reports in the same reply.
    non-blocking finding — an auth or authorization gap, a credential or
    token exposure, injection, a weakened expiry, or a missing bypass test
    for one of those. **Name a fix skill only if this session's list of
-   available skills contains the `fix-review` skill**: then the next step is
+   available skills contains the `programmer:fix` skill**: then the next step is
    that skill (on a PR it self-fetches both reports; with no PR, hand it the
    reports above). If the list does not contain it, name no skill at all:
    the next step is the person's, so list those items for them. Either way,

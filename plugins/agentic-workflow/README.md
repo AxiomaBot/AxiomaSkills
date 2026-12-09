@@ -2,9 +2,10 @@
 
 A Claude Code plugin that installs one opinionated way of building software
 with agents: **you supply product judgment and manual testing; agents do the
-planning, coding, reviewing and bookkeeping**, through nine skills that hand
-work to each other through files in your repository, and the `reviewer`
-plugin's `pr-review` for the reviews.
+planning, coding, reviewing and bookkeeping**, through six skills that hand
+work to each other through files in your repository, the `programmer`
+plugin's `plan`, `build` and `fix` for the code, and the `reviewer` plugin's
+`pr-review` for the reviews.
 
 This README is the **operator's manual**. It describes what *you* do at each
 step and which skill to invoke. It is deliberately project-agnostic: every
@@ -24,7 +25,8 @@ skill takes them from your repo's manifest and CI file and says which it used.
 
 Claude Code **always** namespaces plugin skills by the plugin's `name` in
 `.claude-plugin/plugin.json`. This plugin is named `agentic-workflow`, so
-there is no bare `/plan` — it is `/agentic-workflow:plan`. This is not
+there is no bare `/roadmap` — it is `/agentic-workflow:roadmap`, and the
+`programmer` plugin's `plan` is `/programmer:plan`. This is not
 configurable except by renaming the plugin.
 
 The skill files' own prose says "the `plan` skill" or "`/build`" for
@@ -34,11 +36,11 @@ readability. When *you* type it, type the namespaced form:
 |-------------|------|
 | `/workflow init\|check` | `/agentic-workflow:workflow init` · `/agentic-workflow:workflow check` |
 | `/roadmap init\|detail\|refine` | `/agentic-workflow:roadmap init` · `… detail <feature>` · `… refine <change>` |
-| `/plan <feature> <chunk>` | `/agentic-workflow:plan <feature> <chunk> [--auto]` |
-| `/build <feature> <chunk>` | `/agentic-workflow:build <feature> <chunk>` |
+| `/plan <feature> <chunk>` | `/programmer:plan <feature> <chunk> [--auto]` (the `programmer` plugin's) |
+| `/build <feature> <chunk>` | `/programmer:build <feature> <chunk>` (the `programmer` plugin's) |
 | `/handoff <feature> <chunk>` | `/agentic-workflow:handoff <feature> <chunk>` |
 | `/pr-review` | `/reviewer:pr-review [PR#] [--model <m>]` (the `reviewer` plugin's) |
-| `/fix-review` | `/agentic-workflow:fix-review` |
+| `/fix` | `/programmer:fix` (the `programmer` plugin's) |
 | `/auto-chunk <feature> <chunk>` | `/agentic-workflow:auto-chunk <feature> <chunk>` |
 | `/retro <feature>` | `/agentic-workflow:retro <feature>` |
 | `/progress [<target>]` | `/agentic-workflow:progress [<target-feature>]` |
@@ -83,7 +85,7 @@ open the PR → pr-review          two fresh reviewer subagents on the diff:
                                  code quality + security → posted to the PR
       │
       ▼
-fix-review (if blocking)         fix every blocking issue, push once,
+fix (if blocking)                fix every blocking issue, push once,
                                  pr-review the new head; clean is a stop
       │
       ▼
@@ -167,8 +169,9 @@ claude plugin marketplace add AxiomaBot/AxiomaSkills
 claude plugin install agentic-workflow@axioma-skills
 ```
 
-The reviews are the `reviewer` plugin's, which this plugin declares as a
-dependency, so the install brings it too. Add `--scope user` to make it
+The code is written by the `programmer` plugin and the reviews are the
+`reviewer` plugin's; this plugin declares both as dependencies, so the
+install brings them too. Add `--scope user` to make it
 available in every repo on the machine; the default records it against the
 current project. Adding a marketplace enables
 nothing on its own — the install is always a separate step. A private
@@ -193,6 +196,7 @@ repo carries this in `.claude/settings.json`:
   },
   "enabledPlugins": {
     "agentic-workflow@axioma-skills": true,
+    "programmer@axioma-skills": true,
     "reviewer@axioma-skills": true,
     "writer@axioma-skills": true
   }
@@ -468,17 +472,19 @@ rounds pass without converging. It never tags a release.
 
 | Step | Skill | Tier | Mode | You do |
 |------|-------|------|------|--------|
-| 1 | `plan <feature> <chunk>` | planning | normal | Answer every clarifying question |
-| 2 | `build <feature> <chunk>` | the chunk's `Build model:` | auto-accept | Nothing — it hands off, opens the PR and runs the reviews |
-| 3 | `fix-review` | fix-review | normal | If a review blocks — **or flags anything security-relevant, even on an otherwise-clean head**: review the edits, commit and push them yourself (the fix skill never commits), then re-run `pr-review` on the new head |
-| 4 | Squash-merge | — | — | Once both reviews are clean for the head and CI is green |
-| 5 | Manual test at the checkpoint, sign off, release | — | — | Run the checklist, mark `done`, tag |
+| 1 | `programmer:plan <feature> <chunk>` | planning | normal | Answer every open decision |
+| 2 | `programmer:build <feature> <chunk>` | the chunk's `Build model:` | auto-accept | Nothing — it builds, commits and opens the chunk's PR as a draft |
+| 3 | `handoff <feature> <chunk>` | coding | normal | Commit its two files, push, and mark the PR ready |
+| 4 | `reviewer:pr-review` | quality review, security review | normal | Read the verdicts |
+| 5 | `programmer:fix` | fix-review | normal | If a review blocks — **or flags anything security-relevant, even on an otherwise-clean head**: review the edits, commit and push them yourself (the fix skill never commits), then re-run `pr-review` on the new head |
+| 6 | Squash-merge | — | — | Once both reviews are clean for the head and CI is green |
+| 7 | Manual test at the checkpoint, sign off, release | — | — | Run the checklist, mark `done`, tag |
 
 You toggle auto-accept yourself before `build`.
 
 ---
 
-## The nine skills
+## The six skills
 
 Tiers are floors, not pins: a skill runs on your session's model as long as it
 is at or above its tier's floor, stops rather than run below it, and never
@@ -488,17 +494,17 @@ switches your session down.
 |-------|------|--------------|--------|
 | `workflow init\|check` | coding | Scaffold or migrate a project into the per-feature workflow layout (`init`), or verify it (`check`) — the layout, the `AGENTS.md` sections, a project's own model table, and every `depends-on` entry | `init`: the skeleton above. `check`: nothing |
 | `roadmap init\|detail\|refine` | planning | Plan-stage skill — create the roadmap, detail one feature into chunks with specs, or fold a change in as a diff. **Attended only.** | `roadmap.md`, `docs/features/<slug>/feature.md`, the feature, chunk and backlog issues, and — `refine` only — a dated comment on each feature issue it changes |
-| `plan <feature> <chunk> [--auto]` | planning | Plan one chunk — resolve every question, derive its invariants, write the build contract. Refuses until every `depends-on` chunk is on `main`, marks a chunk that has outgrown the size rule `[?]` for `roadmap refine`, verifies every claim it makes about existing code, and picks the build model | `docs/features/<slug>/chunks/<n>-<slug>.md` |
-| `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, a deferred issue for each out-of-scope find |
 | `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md` |
-| `fix-review` | fix-review | Address both PR reviews — self-fetches the quality report and the security verdict for the current head — fix every blocking issue with a sibling sweep, and file or escalate every security-relevant finding even on an otherwise-clean head. Disagrees only with file-and-line evidence | code, tests, deferred issues |
 | `auto-chunk <feature> <chunk>` | coding (spawns the rest) | Run one chunk end to end unattended — plan → build → handoff → PR → review loop → squash-merge. You only initialize and manual-test | everything above |
 | `retro <feature>` | planning | Feature close — measure how a completed feature actually went, default to "no change", propose at most three workflow edits, each naming what it replaces. **The only writer of `docs/weak-spots.md`** | `docs/retros/<slug>.md`, `docs/weak-spots.md` |
 | `progress [<target>]` | coding | Render the roadmap as one HTML page on demand: shipped features, then the rest in waves of what can be built in parallel (from the issues' "blocked by" links and `depends-on`), each feature's manual-checkpoint progress, and status disagreements between a feature's issue and its `feature.md`. Ends at `<target>` when given. The drawing is `skills/progress/scripts/progress.py`; the model writes only the headline, summary and up to three notes | Nothing in the project: one HTML file in a temp path, published as an artifact when the session can |
 
-Harness skills the workflow leans on but does not ship: a code-review skill
-for the pre-PR self-review, and your project's own end-to-end verify skill if
-it has one (`build` uses it when present and says so when it is not).
+Planning a chunk, building it and fixing its reviews are the
+[`programmer`](../programmer/README.md) plugin's `plan`, `build` and `fix`,
+which `auto-chunk` runs through its `programmer` agent. Harness skills the
+workflow leans on but does not ship: a code-review skill for the pre-PR
+self-review, and your project's own end-to-end verify skill if it has one
+(the programmer's `build` uses it when present and says so when it is not).
 
 ### The reviews
 
@@ -511,7 +517,7 @@ declares it as a dependency. Its README covers what the reviewers see, generated
 output declared in `.gitattributes`, and the models they run on.
 
 Their report headers — `# Code quality review` and `# Security review
-verdict` — are a machine contract read by `fix-review`, by `retro`, and by the
+verdict` — are a machine contract read by `programmer:fix`, by `retro`, and by the
 reviewer's review-coverage template. Change a header and you sweep all
 three.
 
@@ -522,9 +528,9 @@ three.
 | File | What it is | Who writes it | When you read it |
 |------|-----------|---------------|------------------|
 | `roadmap.md` | The direction, and a note on where the plan lives | You + `roadmap` | When the direction changes |
-| GitHub issues | The feature index: each feature's status, outline and what it waits on; its chunks; deferred entries (**actionable only**); the backlog | `roadmap`; `build`, `fix-review` (deferred entries); you (closing a feature at sign-off) | When deciding what's next — on the board, or with `progress` |
+| GitHub issues | The feature index: each feature's status, outline and what it waits on; its chunks; deferred entries (**actionable only**); the backlog | `roadmap`; `programmer:build`, `programmer:fix` (deferred entries); you (closing a feature at sign-off) | When deciding what's next — on the board, or with `progress` |
 | `docs/features/<slug>/feature.md` | One feature: goal, milestone, settled decisions, chunks with spec blocks, `depends-on`, `dark-ship`, checkpoint | `roadmap detail`; `handoff` (boxes + status); you (`done`, sign-off) | When starting or reviewing a feature |
-| `docs/features/<slug>/chunks/<n>-<slug>.md` | One chunk's build contract: invariants, decisions or assumptions, tasks, manual test steps, `Build model:` | `plan` | Skim the assumptions after an `--auto` plan |
+| `docs/features/<slug>/chunks/<n>-<slug>.md` | One chunk's build contract: invariants, decisions or assumptions, tasks, manual test steps, `Build model:` | `programmer:plan` | Skim the assumptions after an `--auto` plan |
 | `docs/features/<slug>/manual_tests.md` | That feature's checkpoint checklist | `handoff` | At the checkpoint — your main job |
 | `docs/weak-spots.md` | The repo's recurring classes of mistake, capped at 30 | `retro`, and nothing else | Rarely — `build` and both reviewers read it for you |
 | `docs/retros/` | Per-feature retro reports | `retro` | At feature close — approve or reject its proposals |
@@ -573,7 +579,6 @@ your project is ever regenerated from here.
 | `templates/roadmap.md` | `roadmap.md` | The Direction section `check` requires, and a note that the work items are issues. `check` rejects a `## Features`, `## Done` or `## Backlog` section: a second index is one that drifts |
 | `templates/weak-spots.md` | `docs/weak-spots.md` | Header, the expiry rule, the tag vocabulary, an empty five-column table. On a migration, seeded one line per recurring-blocker category from your old build prompt, anecdotes dropped |
 | `templates/feature.md` | `docs/features/<slug>/feature.md` | Written by `roadmap detail` per feature, not by `init` itself |
-| `templates/chunk.md` | `docs/features/<slug>/chunks/<n>-<slug>.md` | Written by `plan` per chunk |
 | `templates/agents-sections.md` | appended to `AGENTS.md` | The three `##` headings read *by name* by the skills and both reviewer agents: Domain rules for code review, Release model, Weak spots. Most of the content is yours and grows over time, except `## Weak spots` in full and `## Release model`'s three floor bullets, which are fixed by the method — `tests/test_bundled_copies.py` pins `fixture/AGENTS.md`'s copy of those to this template |
 | `templates/pr-guards.yml` | `.github/workflows/pr-guards.yml` | Both jobs, not just one: a gitleaks secret scan on the PR's own commits, and the committed-permission-grant guard. Review coverage, the check that each head has both reviews posted, is the `reviewer` plugin's template: adopt it as its README says |
 | `templates/check_committed_permission_grants.py` | `scripts/` (run as `python3`) | Fails a PR whose tree contains **any** permission grant, in any tracked `.claude/settings*.json` at any depth: `allow`, `additionalDirectories`, a `defaultMode` other than `default`/`plan`, `enableAllProjectMcpServers`, or `enabledMcpjsonServers`. No base comparison — a grant that predates the workflow fails too, so there is nothing to grandfather in. Fails closed on a file it cannot read or parse. Stdlib-only, no `jq` |
@@ -584,7 +589,9 @@ project's own lint, format and test commands), an `@AGENTS.md` line in
 because git carries files, not directories. `reference/issues.md` and
 `reference/models.md` are not templates: the skills read them from the
 plugin, as the contract for the plan's issues and the model table in effect.
-`reference/brief.md` is the task-brief contract for the split into roles.
+The chunk file template, and the task-brief contract, are the
+[`programmer`](../programmer/README.md) plugin's: its `plan` writes each
+chunk file.
 
 `pr-guards.yml` and its script are **committed to your project and never
 regenerated from the plugin**: GitHub Actions runs against your checkout, not
@@ -655,13 +662,13 @@ rules as the shipped one.
 
 Who picks, and where it is recorded:
 
-- **The planner picks the build model.** `plan` ends the chunk file with
+- **The planner picks the build model.** `programmer:plan` ends the chunk file with
   `Build model: <capability> — <why>`, defaulting to the coding
   recommendation and raising it on that table's *Go one up when* triggers.
-  `build` reads it and stops if the session is below it; `auto-chunk` spawns
+  `programmer:build` reads it and stops if the session is below it; `auto-chunk` spawns
   the builder on it. `roadmap detail` may pre-set it in a chunk's spec when
   the reason is already known.
-- **The session picks the planning model.** Running `plan` or `roadmap` on a
+- **The session picks the planning model.** Running `programmer:plan` or `roadmap` on a
   stronger model needs no flag; the floor check only refuses a session that is
   too low.
 - **`/reviewer:pr-review --model <m>`** raises both reviewers for that run,
@@ -711,9 +718,9 @@ Do not re-run `workflow init` for it.
 - **A clean head is a stop.** Non-blocking findings stay in the PR thread;
   nobody opens a push to file them. There is no harvest step anywhere
   downstream. The one carve-out: a security-relevant observation, or a "needs
-  broader manual review" item, is `fix-review`'s to verify, fix, file as a
-  deferred issue, or escalate before merge — so one of those is what makes
-  a head *not* clean, and is worth a `fix-review` run on its own. **Nothing
+  broader manual review" item, is `programmer:fix`'s to verify, fix, file
+  as a deferred issue, or escalate before merge — so one of those is what
+  makes a head *not* clean, and is worth a `programmer:fix` run on its own. **Nothing
   else drains them.**
 - **Branching:** trunk-based. Every chunk is its own branch and PR into `main`;
   no long-lived development branch, and normally no feature branches — features
@@ -730,7 +737,7 @@ Do not re-run `workflow init` for it.
 ## Quick recipes
 
 - **Start the next chunk:** `/agentic-workflow:auto-chunk <feature> <chunk>` —
-  or `/agentic-workflow:plan <feature> <chunk>` if you want to be asked the
+  or `/programmer:plan <feature> <chunk>` if you want to be asked the
   questions.
 - **A feature is about to start and is only an outline:**
   `/agentic-workflow:roadmap detail <feature>` — cuts it into chunks with spec
@@ -741,7 +748,7 @@ Do not re-run `workflow init` for it.
   proposals are capped at three and each has to name what it replaces, so
   approving one is a small PR of its own.
 - **A PR head has no review yet, or a new push needs one:**
-  `/reviewer:pr-review` — then `/agentic-workflow:fix-review` if
+  `/reviewer:pr-review` — then `/programmer:fix` if
   either review blocks, **or flags anything security-relevant, or leaves a
   "needs broader manual review" item**, even when nothing blocks. That last
   case is the whole drain: skip it and the finding lives only in the PR thread.
@@ -816,7 +823,8 @@ contract rather than to prose:
    Rename a skill and it lists each file still using the old name. CI runs
    the same thing on every PR.
 3. Run the skill you changed against `fixture/` in a session started with
-   `claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow`. See
+   `claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow
+   --plugin-dir /path/to/AxiomaSkills/plugins/programmer`. See
    [fixture/README.md](https://github.com/AxiomaBot/AxiomaSkills/blob/main/fixture/README.md).
 4. A rule that turns out to be wrong is a change to the script or the skill
    that owns it, in its own PR — never a workaround in the file it checks.

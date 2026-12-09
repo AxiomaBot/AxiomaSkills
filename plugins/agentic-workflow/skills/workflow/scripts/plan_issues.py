@@ -2,7 +2,7 @@
 """Read and write a project's plan, which lives in GitHub issues.
 
 The work items of a project are issues (the contract, with every convention,
-is ``reference/issues.md`` in the ``agentic-workflow`` plugin):
+is ``reference/issues.md`` in the plugin that ships this script):
 
 * a **feature** carries the label ``feature`` and a title ``Feature: <slug>``
   (anything after the slug is free text). While it is open it carries one

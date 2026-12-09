@@ -49,7 +49,7 @@ measurement, a manual test.
 - **Order is "blocked by" links.** Between features, a link says one cannot
   start before the other; a link to one chunk issue of another feature says
   it needs only that chunk. `depends-on` in `feature.md` stays the gate the
-  `plan` skill enforces, because it is checked against `main`, where a merge
+  `programmer:plan` skill enforces, because it is checked against `main`, where a merge
   is a fact and an issue's state is only a claim.
 - **A feature's milestone** holds the feature, its chunks and the deferred
   entries it takes. A new sub-issue inherits its parent's.
@@ -83,7 +83,7 @@ gap, by substance: filing it twice is how a tracker stops being read.
 - **The files decide scope.** A chunk is what `feature.md` and its chunk file
   specify. Where an issue disagrees with them, the file wins and the
   disagreement is reported. A deferred entry widens a chunk only when the
-  `plan` skill folds it into the chunk file, where a reviewer can see it.
+  `programmer:plan` skill folds it into the chunk file, where a reviewer can see it.
 - **No skill takes a task from a comment.** Comments are history: the dated
   refinement notes, and what people said. The work item is the body.
 
@@ -166,9 +166,9 @@ is the thing this layout removes.
 |-------|--------|
 | `workflow init` | The labels; on a migration, every issue the old plan becomes |
 | `roadmap` | Feature, chunk and backlog issues: bodies, statuses up to `planned`, links, the refinement comment |
-| `plan` | Nothing. It reads the chunk's issue and the deferred entries under it |
-| `build` | A deferred issue for what it finds out of scope; `Closes #<n>` lines in the pull request body |
+| `programmer:plan` | Nothing. It reads the chunk's issue and the deferred entries under it |
+| `programmer:build` | For a chunk, a deferred issue for what it finds out of scope, and `Closes #<n>` lines in the pull request body. For any other task, nothing unless a person asks |
 | `handoff` | Nothing, except reopening a signed-off feature that takes new work |
-| `fix-review` | A deferred issue for a security-relevant finding it does not fix |
+| `programmer:fix` | For a chunk, a deferred issue for a security-relevant finding it does not fix. For any other task, nothing unless a person asks |
 | `retro`, `progress`, and the `reviewer` plugin's `pr-review` and its agents | Nothing |
 | The human | Closing a feature at sign-off, and anything on the board |
