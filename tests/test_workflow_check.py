@@ -251,6 +251,61 @@ def test_a_workflow_that_only_mentions_review_coverage_does_not_count(
     assert len(_notes(project)) == 1
 
 
+def test_a_review_coverage_key_at_column_zero_does_not_count(project: Path):
+    """A job sits under ``jobs:``, so its id is indented; a top-level key of
+    that name is not a job."""
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\nreview-coverage:\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_the_indent_does_not_reach_across_a_line(project: Path):
+    """A blank line before a column-0 key is not an indent."""
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\n\nreview-coverage:\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_a_workflow_that_is_not_utf8_is_skipped(project: Path):
+    """Skipped without raising, and the files after it are still read."""
+    workflows = project / ".github" / "workflows"
+    workflows.mkdir(parents=True, exist_ok=True)
+    (workflows / "a-binary.yml").write_bytes(b"jobs:\n  \xff\xfe review-coverage:\n")
+    assert len(_notes(project)) == 1
+    _write(
+        project,
+        ".github/workflows/review-coverage.yml",
+        "jobs:\n  review-coverage:\n    runs-on: x\n",
+    )
+    assert _notes(project) == []
+
+
+def test_a_workflow_that_cannot_be_read_is_skipped(project: Path, monkeypatch):
+    workflows = project / ".github" / "workflows"
+    _write(project, ".github/workflows/a-locked.yml", "jobs:\n  review-coverage:\n")
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == workflows / "a-locked.yml":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert len(_notes(project)) == 1
+
+
+def test_the_reviewer_template_is_a_review_coverage_job():
+    """The pattern must find the job in the file the note tells you to copy."""
+    template = REPO / "plugins" / "reviewer" / "templates" / "review-coverage.yml"
+    assert wc.REVIEW_COVERAGE_JOB.search(template.read_text(encoding="utf-8"))
+
+
 # --- layout and sections -------------------------------------------------------
 
 

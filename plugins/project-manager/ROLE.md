@@ -36,7 +36,8 @@ Delegated to the `project-manager` agent, the role runs only `progress`,
   published.
 - `check`: one `<file>: <what>` line per finding, then notes, such as a
   missing review-coverage job, which never fail it. Exit 0 when nothing
-  fails.
+  fails. It fixes nothing: attended, it asks which finding to fix next;
+  delegated, it says which are mechanical and which need a decision.
 - `retro`: `docs/retros/<slug>.md`, the edits to `docs/weak-spots.md`, and at
   most three proposed edits, each naming the role's skill or agent, or the
   project file, it belongs to.

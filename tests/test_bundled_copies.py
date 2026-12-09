@@ -1,6 +1,6 @@
 """Pin the things this repo would otherwise keep in more than one place.
 
-Three kinds of duplication are unavoidable here and one is not:
+Four kinds of duplication are unavoidable here and one is not:
 
 * `templates/` holds what the project manager's `setup` skill copies into a
   consuming project, and this repo dogfoods the same guard from `scripts/`.
@@ -215,19 +215,24 @@ def test_the_tier_table_lives_only_in_its_source_and_pinned_copies():
 PLAN_SKILL = REPO / "plugins" / "programmer" / "skills" / "plan" / "SKILL.md"
 ROADMAP_SKILL = PLUGIN / "skills" / "roadmap" / "SKILL.md"
 CHUNK_TEMPLATE = REPO / "plugins" / "programmer" / "templates" / "chunk.md"
-SIZE_GUIDE = re.compile(r"well\s+inside .*?about ([\d,]+)\s+added\s+lines", re.S)
+SIZE_GUIDE = re.compile(r"as\s+a\s+rough\s+guide,\s+about\s+([\d,]+)\s+added\s+lines")
+"""The guide alone, as each skill states it. ``\\s+`` only lets the phrase wrap
+at a line break; nothing bridges from elsewhere in the file to the number."""
 
 
 def test_the_chunk_size_rule_gives_one_guide_in_both_skills():
     """`roadmap detail` cuts a chunk to fit one complete review, and
     `programmer:plan` refuses one that has outgrown it. Two statements of one
     rule: the rough guide in both must be the same number, or a chunk the
-    roadmap cut is one the plan sends back."""
+    roadmap cut is one the plan sends back. Each states it exactly once, so
+    a second, different number in the same file cannot hide behind the first."""
     guides = {}
     for path in (PLAN_SKILL, ROADMAP_SKILL):
-        match = SIZE_GUIDE.search(path.read_text(encoding="utf-8"))
-        assert match, f"{path.relative_to(REPO)} no longer states the size guide"
-        guides[str(path.relative_to(REPO))] = match.group(1)
+        rel = path.relative_to(REPO)
+        found = SIZE_GUIDE.findall(path.read_text(encoding="utf-8"))
+        assert found, f"{rel} no longer states the size guide"
+        assert len(found) == 1, f"{rel} states the size guide {len(found)} times"
+        guides[str(rel)] = found[0]
     assert len(set(guides.values())) == 1, (
         f"the chunk size guide differs: {guides}; change both together"
     )

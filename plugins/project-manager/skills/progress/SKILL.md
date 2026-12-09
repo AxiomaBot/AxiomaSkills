@@ -23,7 +23,7 @@ could fit, ask when attended; unattended, leave the target off and say so.
 
 ## What the page shows, and where each part comes from
 
-`${CLAUDE_PLUGIN_ROOT}/skills/progress/scripts/progress.py` does all the
+`${CLAUDE_PLUGIN_ROOT}/scripts/progress.py` does all the
 reading and drawing. Its docstring is the contract, so don't re-derive a rule
 by hand.
 
@@ -78,7 +78,7 @@ has nothing that isn't in the issues or those files.
    script is stdlib-only):
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/progress/scripts/progress.py \
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/progress.py \
      --root . --out <path> [--target <slug>] \
      --headline '<headline>' --summary '<summary>' [--note '<slug>=<text>' ...]
    ```

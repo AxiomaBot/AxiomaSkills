@@ -44,9 +44,8 @@ one's judgment: `progress`, `check` and `handoff`. Asked for `setup`,
 session. It never commits, pushes or merges, and nothing in the role needs a
 subagent to start subagents.
 
-The bundled scripts are run as `${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py`
-(and `progress.py` from its skill's folder). `${CLAUDE_PLUGIN_ROOT}` is the
-plugin's own directory, wherever Claude Code installed it. Never copy a
+The bundled scripts are run as `${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py`.
+`${CLAUDE_PLUGIN_ROOT}` is the plugin's own directory, wherever Claude Code installed it. Never copy a
 script into your project; run it from there. They need Python 3.10+ and
 nothing else; a project with a managed environment prefixes them the way its
 own `AGENTS.md` → Commands does (`poetry run`, `uv run`, …). `gh` reads and
@@ -115,10 +114,7 @@ Three properties hold the whole thing together:
    is still closed may be released first when the project needs it — a
    deadline, a checkpoint item that only exists in production. A feature on
    a feature branch has no gate, so it stays unmerged until sign-off. Which
-   order your project uses belongs in `AGENTS.md` → Release model. (A
-   project set up before 0.7.1 still has the bullet "The human's manual
-   checkpoint is the only gate before a release" there; delete it by hand if
-   you want the early release.)
+   order your project uses belongs in `AGENTS.md` → Release model.
 3. **Features run in parallel on trunk.** Each feature owns its own folder, so
    two features touch disjoint files. Dependencies are *declared*
    (`depends-on: <feature>/<chunk>`), never stacked as branches, and the
@@ -179,6 +175,9 @@ the *shape* of what the files claim — a `dark-ship` line passes because it
 names a non-UI code reference, not because anything confirmed that gate
 exists, is reached on every path, or defaults off. Read a clean run as
 "nothing structural is missing", never as evidence that a control holds.
+Fixing a finding is a separate, ordinary edit after the report: attended,
+`check` asks which to fix now; delegated, it fixes nothing and says which
+findings are mechanical and which need your decision.
 
 Once `check` passes, cut the first feature into chunks and run one:
 
@@ -191,8 +190,8 @@ Once `check` passes, cut the first feature into chunks and run one:
 
 ## The plan lives in GitHub issues
 
-From 0.8.0 of the plugin this role came from, the work items are issues, so
-you can follow progress on GitHub instead of reading a table in a file. The
+The work items are issues (since `agentic-workflow` 0.8.0, the plugin this
+role came from), so you can follow progress on GitHub instead of reading a table in a file. The
 files keep what a builder or a reviewer needs from a checkout; the issues
 keep what changes as work moves.
 
@@ -231,27 +230,6 @@ text is in no diff, so the reviewers never see it; a decision that needs a
 reviewer belongs in `feature.md`. And an issue is held to the same rules as
 a committed file: no secret, and nothing your `AGENTS.md` keeps out of
 tracked files.
-
-### Upgrading from 0.7 or earlier
-
-0.8.0 does not read the old layout: `check` fails a `roadmap.md` that still
-has a `## Features`, `## Done` or `## Backlog` section. Move the plan once,
-attended, between chunks:
-
-```shell
-/project-manager:setup
-```
-
-and say it is an upgrade. It shows the issues it will create, creates them
-(features with their statuses and order, the chunks of every feature in
-flight, the open deferred entries, the backlog), cuts `roadmap.md` down to its direction and
-removes `docs/deferred.md` and `docs/roadmap_changelog.md`. A chunk of a
-feature in flight that has already landed gets an issue that is closed at
-once, so the feature reads `building` or `built` as its file does; a done
-feature's chunks get none. Then two edits by hand in your
-own `AGENTS.md`, which the plugin never rewrites: any rule that names
-`docs/deferred.md` or a `roadmap.md` row now means a deferred issue or the
-feature issue.
 
 ---
 
@@ -414,39 +392,6 @@ malformed, undecodable bytes, or a JSON shape it did not expect — is an error
 rather than a pass, because a control that reports success on input it could
 not read is worse than no control at all.
 
-### Moving review coverage to the reviewer plugin
-
-Earlier versions of the `pr-guards.yml` template carried a third job,
-`review-coverage`. It is the `reviewer` plugin's now, as its own workflow. A
-project whose `.github/workflows/pr-guards.yml` still has that job deletes it
-when it adopts the reviewer's `review-coverage.yml` (or takes this template
-whole); otherwise two workflows post a check named "Review coverage" for
-every head.
-
-### Upgrading the guard from 0.3.0 or earlier
-
-0.3.0 and earlier shipped the permission guard as
-`check_committed_permission_grants.sh`, a base-vs-head diff. 0.4.0 replaces
-it with the absolute `.py` check. Because the guard lives in your project,
-upgrading the plugin does not move it — do it by hand, in three steps:
-
-1. `git rm scripts/check_committed_permission_grants.sh`
-2. Copy `${CLAUDE_PLUGIN_ROOT}/templates/check_committed_permission_grants.py`
-   to `scripts/check_committed_permission_grants.py`.
-3. In `.github/workflows/pr-guards.yml`, replace the
-   `no-committed-permission-grants` job's steps with the ones in
-   [`templates/pr-guards.yml`](templates/pr-guards.yml): a plain
-   `actions/checkout@v7` (no `fetch-depth: 0`), no jq step, no `BASE_SHA`
-   env, and `run: python3 scripts/check_committed_permission_grants.py`.
-
-**Do not re-run `setup` for this.** A fresh `setup` is not
-idempotent — it rewrites `roadmap.md` and `docs/weak-spots.md` from the templates.
-
-Expect the first PR after the swap to fail if a grant is already committed:
-the new check is absolute, so it reports what the old differential one had
-grandfathered in. That finding is real — move the grant to untracked local
-settings.
-
 ---
 
 ## Model tiers and floors
@@ -503,24 +448,6 @@ Who picks, and where it is recorded:
   the model a tier wants, the skill runs on the next capability down, never
   below the floor, and says so — in a review, on the `Reviewed by:` line.
 
-### Upgrading from a table in `CLAUDE.md`
-
-Earlier versions had `init` copy the table into your `CLAUDE.md`, beside
-`## Commands`, and named models by provider. No skill reads either section
-there any more, and `check` reports both until they move:
-
-1. Move `## Commands` from `CLAUDE.md` into `AGENTS.md` unchanged, and add an
-   `@AGENTS.md` line to `CLAUDE.md` if it has none.
-2. If you never tuned your `## Models`, delete it: the shipped table applies.
-   If you did, copy [`reference/models.md`](reference/models.md) into
-   `AGENTS.md` as `## Models`, carry your changes over in capability names,
-   and delete the old one.
-3. A chunk file still in flight may keep a `Build model:` that names a
-   provider's model; `programmer:build` reads it as that model's capability.
-   New ones name the capability.
-
-Do not re-run `setup` for it.
-
 ---
 
 ## Reviews, merging, releasing
@@ -554,6 +481,103 @@ Do not re-run `setup` for it.
 
 ---
 
+## Coming from `agentic-workflow`
+
+This role came out of the `agentic-workflow` plugin, and every version number
+in this section is that plugin's. The commands it had for keeping the
+project, each `/agentic-workflow:<name>`, are this plugin's now, as
+`/project-manager:<name>`:
+
+- `workflow init` → `setup`
+- `workflow check` → `check`
+- `roadmap` → `roadmap`, `handoff` → `handoff`, `retro` → `retro` and
+  `progress` → `progress`: the same names, under this plugin.
+
+### Upgrading from `agentic-workflow` 0.7 or earlier
+
+`agentic-workflow` 0.8.0 moved the plan into issues, and this plugin does
+not read the old layout: `check` fails a `roadmap.md` that still has a
+`## Features`, `## Done` or `## Backlog` section. Move the plan once,
+attended, between chunks:
+
+```shell
+/project-manager:setup
+```
+
+and say it is an upgrade. It shows the issues it will create, creates them
+(features with their statuses and order, the chunks of every feature in
+flight, the open deferred entries, the backlog), cuts `roadmap.md` down to its direction and
+removes `docs/deferred.md` and `docs/roadmap_changelog.md`. A chunk of a
+feature in flight that has already landed gets an issue that is closed at
+once, so the feature reads `building` or `built` as its file does; a done
+feature's chunks get none. Then two edits by hand in your
+own `AGENTS.md`, which the plugin never rewrites: any rule that names
+`docs/deferred.md` or a `roadmap.md` row now means a deferred issue or the
+feature issue.
+
+### The early-release bullet
+
+A project set up before `agentic-workflow` 0.7.1 still has the bullet "The
+human's manual checkpoint is the only gate before a release" in `AGENTS.md`
+→ Release model. Delete it by hand if you want the early release that the
+second property of [the loop](#the-loop-at-a-glance) allows.
+
+### Moving review coverage to the reviewer plugin
+
+Earlier versions of the `pr-guards.yml` template, in `agentic-workflow`,
+carried a third job, `review-coverage`. It is the `reviewer` plugin's now,
+as its own workflow. A
+project whose `.github/workflows/pr-guards.yml` still has that job deletes it
+when it adopts the reviewer's `review-coverage.yml` (or takes this template
+whole); otherwise two workflows post a check named "Review coverage" for
+every head.
+
+### Upgrading the guard from `agentic-workflow` 0.3.0 or earlier
+
+`agentic-workflow` 0.3.0 and earlier shipped the permission guard as
+`check_committed_permission_grants.sh`, a base-vs-head diff.
+`agentic-workflow` 0.4.0 replaced it with the absolute `.py` check. Because
+the guard lives in your project, upgrading a plugin does not move it — do it
+by hand, in three steps:
+
+1. `git rm scripts/check_committed_permission_grants.sh`
+2. Copy `${CLAUDE_PLUGIN_ROOT}/templates/check_committed_permission_grants.py`
+   to `scripts/check_committed_permission_grants.py`.
+3. In `.github/workflows/pr-guards.yml`, replace the
+   `no-committed-permission-grants` job's steps with the ones in
+   [`templates/pr-guards.yml`](templates/pr-guards.yml): an
+   `actions/checkout@v7` with `persist-credentials: false` and no
+   `fetch-depth: 0`, no jq step, no `BASE_SHA` env, and `run: python3 scripts/check_committed_permission_grants.py`.
+
+**Do not re-run `setup` for this.** A fresh `setup` is not
+idempotent — it rewrites `roadmap.md` and `docs/weak-spots.md` from the templates.
+
+Expect the first PR after the swap to fail if a grant is already committed:
+the new check is absolute, so it reports what the old differential one had
+grandfathered in. That finding is real — move the grant to untracked local
+settings.
+
+### Upgrading from a table in `CLAUDE.md`
+
+Earlier versions of `agentic-workflow` had `workflow init` copy the table
+into your `CLAUDE.md`, beside `## Commands`, and named models by provider.
+No skill reads either section there any more, and `check` reports both until
+they move:
+
+1. Move `## Commands` from `CLAUDE.md` into `AGENTS.md` unchanged, and add an
+   `@AGENTS.md` line to `CLAUDE.md` if it has none.
+2. If you never tuned your `## Models`, delete it: the shipped table applies.
+   If you did, copy [`reference/models.md`](reference/models.md) into
+   `AGENTS.md` as `## Models`, carry your changes over in capability names,
+   and delete the old one.
+3. A chunk file still in flight may keep a `Build model:` that names a
+   provider's model; `programmer:build` reads it as that model's capability.
+   New ones name the capability.
+
+Do not re-run `setup` for it.
+
+---
+
 ## Quick recipes
 
 - **A feature is about to start and is only an outline:**
@@ -580,5 +604,6 @@ Do not re-run `setup` for it.
   labelled `deferred` (or ask for it to be); `programmer:plan` offers it
   back at the right chunk.
 - **The method itself let something through:** file a workflow finding on
-  this marketplace's repo, as its README's "Reporting a workflow finding"
+  this marketplace's repo, as its README's
+  ["Reporting a workflow finding"](../../README.md#reporting-a-workflow-finding)
   says.

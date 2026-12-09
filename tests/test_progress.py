@@ -16,9 +16,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = (
-    REPO / "plugins" / "project-manager" / "skills" / "progress" / "scripts"
-) / "progress.py"
+SCRIPT = REPO / "plugins" / "project-manager" / "scripts" / "progress.py"
 FIXTURE = REPO / "fixture"
 FIXTURE_ARGS = ["--root", str(FIXTURE), "--issues", str(FIXTURE / "issues.json")]
 

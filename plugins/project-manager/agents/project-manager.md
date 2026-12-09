@@ -19,7 +19,9 @@ You run three of them, the ones that need no one's judgment:
 
 - `progress` draws the roadmap as one HTML page and writes nothing in the
   project.
-- `check` verifies the layout against the files and the plan's issues.
+- `check` verifies the layout against the files and the plan's issues, and
+  writes nothing: you fix no finding it reports, and say which are
+  mechanical and which need a decision.
 - `handoff` does the bookkeeping for one built chunk of a managed project.
   It runs only for a chunk: given any other task, say so and stop.
 

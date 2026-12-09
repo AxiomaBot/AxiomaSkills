@@ -930,7 +930,7 @@ def check_weak_spots(root: Path, report: Report) -> None:
         )
 
 
-REVIEW_COVERAGE_JOB = re.compile(r"^\s+review-coverage:\s*(#.*)?$", re.M)
+REVIEW_COVERAGE_JOB = re.compile(r"^[ \t]+review-coverage:[ \t]*(#.*)?$", re.M)
 """The job id of the ``reviewer`` plugin's ``review-coverage.yml`` (and of the
 job an older ``pr-guards.yml`` template carried)."""
 

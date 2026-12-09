@@ -53,7 +53,7 @@ of calling GitHub.
 
 Usage::
 
-    python skills/progress/scripts/progress.py --out PATH [--root REPO]
+    python scripts/progress.py --out PATH [--root REPO]
         [--headline TEXT] [--summary TEXT] [--note SLUG=TEXT ...]
         [--target SLUG] [--date YYYY-MM-DD] [--fragment] [--issues FILE]
 """
@@ -70,7 +70,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-CHECK_SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "workflow_check.py"
+CHECK_SCRIPT = Path(__file__).resolve().parent / "workflow_check.py"
 
 
 def _load_workflow_check():

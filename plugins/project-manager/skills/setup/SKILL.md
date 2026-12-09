@@ -42,7 +42,7 @@ starting points, one result:
   actionable entries of the deferred log become deferred issues; the
   recurring-blocker list from any build or review prompt seeds
   `docs/weak-spots.md` one line each, anecdotes dropped.
-- **Upgrade from 0.7 or earlier** — the layout is this one, except that the
+- **Upgrade from `agentic-workflow` 0.7 or earlier** — the layout is this one, except that the
   plan is in files: `roadmap.md` has `## Features`, `## Done` and
   `## Backlog`, and `docs/deferred.md` holds the entries. Move it, changing
   nothing in the plan itself:
@@ -123,8 +123,10 @@ Then, in order:
    reviewer, say to install it and copy the same two files. Either way, say
    plainly that until the project adopts them, nothing marks a head that
    nobody reviewed.
-4. Run the `check` skill. Setup is done only when it passes; its note on a
-   missing review-coverage job does not hold setup up.
+4. Run the `check` skill. It writes nothing, and its findings are in what
+   this setup just wrote, so fix them here, asking where one needs a
+   decision, and run it again: setup is done only when it passes. Its note
+   on a missing review-coverage job does not hold setup up.
 
 ### Templates
 

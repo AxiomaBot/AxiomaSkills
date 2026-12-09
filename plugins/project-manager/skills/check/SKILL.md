@@ -41,14 +41,16 @@ What a pass does **not** mean: these are checks on the layout and on the
 shape of what the files claim, not on the behaviour they describe. A
 `dark-ship` line passes when it names a non-UI code reference — not because
 anything confirmed that gate exists, is reached on every path, or defaults
-off. Read a clean run as "nothing structural is missing", never as evidence
-that a control holds.
+off. No note about review coverage means a job with that id exists, not that
+it is required or working. Read a clean run as "nothing structural is
+missing", never as evidence that a control holds.
 
-`check` writes nothing. Fix a finding as an ordinary edit after reporting:
-attended, ask which to fix now; unattended, fix only the mechanical ones — a
-missing section, a missing `manual_tests.md` — and escalate anything that
-needs a decision: a `dark-ship` line, a dependency on a chunk that does not
-exist, a feature with an issue but no folder, a chunk with no issue, and **a
-status that disagrees between a feature's issue and its `feature.md`**. The
-check reports that the two disagree; it cannot tell you which is right, and
-guessing can quietly reverse a human's `done`.
+`check` writes nothing, and fixing a finding is a separate, ordinary edit
+after the report. Attended, ask which to fix now. Delegated or unattended,
+fix nothing: report each finding, and say which are mechanical — a missing
+section, a missing `manual_tests.md` — and which need a decision: a
+`dark-ship` line, a dependency on a chunk that does not exist, a feature with
+an issue but no folder, a chunk with no issue, and **a status that disagrees
+between a feature's issue and its `feature.md`**. The check reports that the
+two disagree; it cannot tell you which is right, and guessing can quietly
+reverse a human's `done`.

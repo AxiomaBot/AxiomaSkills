@@ -37,7 +37,7 @@ The owner's decisions this rests on, cited as D1–D20.
 | D17 | There is one brief file per working tree, replaced by the next task |
 | D18 | A task given as an issue ends its PR with `Closes #<n>` |
 | D19 | On a task that is not a chunk, a security-relevant finding recorded and not fixed changes the team's stop to "ready except for N security-relevant findings not fixed", listed first. No issue is filed for it automatically |
-| D20 | An attended `build` of a chunk opens its PR as a draft, so its `Closes #<n>` cannot merge before `handoff` has run. `Next:` says to run `handoff`, push, mark it ready, then run the reviewer |
+| D20 | An attended `build` of a chunk opens its PR as a draft, so its `Closes #<n>` cannot merge before `handoff` has run. `Next:` says to run `handoff`, commit its two files, push, mark it ready, then run the reviewer |
 
 ## 1. The brief
 
@@ -211,7 +211,7 @@ every section names a credential or personal data, and never writes it.
 | `## Built` | What changed and where; each task of the brief as done or not done, and why; the assumptions made; the commands run and where they came from; the self-review and Verify results; each optional file not found |
 | `## Manual test steps` | The steps as built, in the brief's format, or `None — <why>` |
 | `## Found, not done` | One line per find: what, where, why not now. For a chunk, the deferred issue's number. Or `None` |
-| `Next:` | Attended: the PR, and to run the reviewer. For a chunk the PR is a draft: run `handoff`, push, mark it ready, then run the reviewer. Delegated: the branch, and that no PR was opened |
+| `Next:` | Attended: the PR, and to run the reviewer. For a chunk the PR is a draft: run `handoff`, commit its two files, push, mark it ready, then run the reviewer. Delegated: the branch, and that no PR was opened |
 
 ## 5. The rules of the skills still to move
 
