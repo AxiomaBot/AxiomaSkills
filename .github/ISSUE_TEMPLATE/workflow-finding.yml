@@ -67,7 +67,7 @@ body:
         - reviewer:security-reviewer
         - programmer:fix (formerly fix-review)
         - project-manager:handoff
-        - agentic-workflow:auto-chunk (orchestration)
+        - programming-team:run (orchestration, formerly auto-chunk)
         - checkpoint (manual tests)
         - project-manager:retro
         - project-manager:setup or check (formerly workflow init / check)

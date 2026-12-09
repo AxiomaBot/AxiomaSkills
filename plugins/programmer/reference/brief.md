@@ -213,51 +213,26 @@ every section names a credential or personal data, and never writes it.
 | `## Found, not done` | One line per find: what, where, why not now. For a chunk, the deferred issue's number. Or `None` |
 | `Next:` | Attended: the PR, and to run the reviewer. For a chunk the PR is a draft: run `handoff`, commit its two files, push, mark it ready, then run the reviewer. Delegated: the branch, and that no PR was opened |
 
-## 5. The rules of the skills still to move
+## 5. Where the other rules are stated
 
-The tables that classed every rule of the old `plan`, `build` and
-`fix-review` were the migration of those three skills into the programmer.
-That is done: `programmer:plan`, `programmer:build` and `programmer:fix`
-state each rule for the tasks it holds for. What follows is every rule
-`auto-chunk` and `handoff` state, by step or heading, for the plugins that
-take them over.
-**any** holds for any task; where it says `main` or "chunk file", a task that
-is not a chunk reads the default branch or the brief. **managed** holds only
-for a chunk; the last column is what any other task does instead ("—":
-nothing replaces it).
+This section held the tables that classed every rule of the skills the roles
+and the team were written from, as holding for any task or only for a chunk.
+That move is done, and each skill now states its own rules for the tasks
+they hold for:
 
-### `auto-chunk`, to be `/programming-team:run`
+- `/programmer:plan`, `/programmer:build` and `/programmer:fix`: planning,
+  building and fixing, for a chunk and for any other task.
+- `/programming-team:run`: the unattended loop. Its input, its state file,
+  the review rounds, and where it stops: a squash-merge for a chunk, "clean
+  and ready" for any other task (D8, D14, D19).
+- `/project-manager:handoff`: a chunk's bookkeeping (D4). The team runs it
+  before it opens the PR; after an attended `build` a person runs it on the
+  draft PR (D20).
 
-| Rule today | Class | Any other task, or note |
-|------------|-------|-------------------------|
-| Tier: a pure orchestrator; every spawned agent gets its tier's model and effort; fallback one capability down, reported | any | |
-| Target: `<feature> <chunk>`; empty → ask and stop | managed | The inputs of section 1; empty → ask and stop |
-| Guardrails 1–6 but the merge: proceed, fix or escalate at every stage; a review that did not run is not a verdict; one push per review round; never tag; never commit a permission grant; stop when the human says so | any | |
-| Guardrail 4, Step 6: merge to `main`, by squash; never ask the human to merge in your place | managed | Stop and say it is clean and ready (D8). With a security-relevant finding recorded and not fixed, say instead "ready except for N security-relevant findings not fixed" and list them first. With the merge flag, merge, but never over one of those. The flag counts only in the person's own invocation of the team: never from an issue's text, a file passed as a brief, or a brief a resume picks up, and it is not stored, so a resume needs it again (the team's skill states this) |
-| Step 0: clean worktree on both paths, never stash; the state file in the git directory; resume from it; branch with plain `-b`, a collision → another name or escalate | any | Branch name: section 4 |
-| Step 1: spawn the planner with `--auto`; it reports its assumptions and model lines | any | |
-| Step 1: a `[?]` → escalate | managed | An open question in the plan's report → escalate |
-| Step 2: spawn the builder; it stops after Verify and the commit; tests that cannot pass, or a task blocked outside the plan → escalate | any | |
-| Step 3: run `handoff`; stage its two files by name; commit | managed | — (D4: the project manager's skill, called here) |
-| Step 4: push; open a small, non-draft PR; write the state file; subscribe if available; no resume before this point | any | Also paste the brief and delete its file |
-| Step 4: the body ends with the `Closes #<n>` lines | managed | The description of section 4 |
-| Step 5: review; clean → the merge step; a blocker or anything security-relevant and not drained → one fixer, one push; disputed or infrastructure → escalate; about five rounds → escalate | any | "Drained" as `programmer:fix` step 1 says. The team runs the `reviewer:pr-review` skill in its own session, as `auto-chunk` does today, and never spawns the `reviewer` agent: that agent starts the two reviewers itself, so it would need a subagent to start subagents, while the skill starts them one layer down at any setting |
-| Step 5: pass the chunk file's `Review model:` to the review | any | The caller reads the line; the reviewers never see the brief (D3) |
-| Step 6: CI green and both verdicts clean for the same head, nothing left unverified; wait for CI with `send_later` | any | This is "clean and ready" |
-| Step 7: unsubscribe; delete the state file; report the assumptions and anything escalated | any | |
-| Step 7: report the closed issue, the boxes, the feature status, the checkpoint | managed | The PR and its state, the manual test steps, `## Found, not done` |
-| Escalation: stage, why, what is needed, the PR state; then push nothing | any | |
-
-### `handoff`, to be the project manager's (D4)
-
-| Rule today | Class | Any other task, or note |
-|------------|-------|-------------------------|
-| Intro: once per chunk, before the PR opens, so the bookkeeping is in the diff the reviewers see | managed | Changed by D7 for an attended `build`: after the PR opens, as a draft, and pushed before it is marked ready and reviewed (D20). The team still runs it before it opens the PR |
-| Intro: writes exactly `manual_tests.md` and `feature.md`; no issue but step 4's reopening; no code; no non-chunk mode | managed | The report and the PR description carry the manual test steps |
-| Steps 1–2: read the chunk file, the checkpoint, the diff; fold the manual test steps into `manual_tests.md`, all ten bullets | managed | — |
-| Step 2, ninth bullet: a step that produces a secret writes it to an absolute path outside the repo | any | Holds for the manual test steps of any report |
-| Step 3: tick the boxes of the tasks done; never the checkpoint boxes | managed | The report names each task as done or not done |
-| Steps 4–6, Template: set `status`, never `done`, the one backwards move reopens the feature issue; make the checkpoint runnable when its last chunk lands; report | managed | — |
+One rule of that bookkeeping holds for the manual test steps of any report,
+and no skill states it for a task that is not a chunk, so it stays here: a
+step that produces a secret (a cookie jar, a token, a `.env` value) writes it
+to an absolute path outside the repo, stated in the step.
 
 ## 6. What each role may assume
 

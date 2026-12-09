@@ -90,6 +90,16 @@ contributors needs a narrower list. It can narrow it in its `AGENTS.md`,
 which `fix` reads from the PR's base branch, never from the PR's own head;
 the list can only drop associations, never add an author.
 
+## Requirements
+
+- `git`.
+- `gh`, signed in, and a repository on GitHub, to open a PR and to fetch the
+  review reports. Without them `build` ends at the commit, its report
+  carrying the brief, and `fix` takes both reports pasted.
+- For a chunk only: a GitHub repository with issues enabled, where the plan
+  lives, and Python 3.10+ on `PATH` for `scripts/plan_issues.py`, which is
+  standard library only.
+
 ## Model
 
 `plan` runs on the planning tier, `build` on the coding tier or the brief's

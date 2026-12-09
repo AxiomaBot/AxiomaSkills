@@ -10,7 +10,7 @@ Four kinds of duplication are unavoidable here and one is not:
 * A role reads only its own plugin's files (README, "Roles and teams"), so a
   role whose skills read the tier table ships its own copy of the project
   manager's `reference/models.md`, held byte for byte equal to the source by
-  the same test as the guard; so does `agentic-workflow`, for `auto-chunk`.
+  the same test as the guard; so does the programming team, for its `run`.
   The programmer also ships its own `scripts/plan_issues.py` and
   `reference/issues.md`, held the same way. Both plugins keep the script at
   the same path, so the copy of `issues.md` needs no rewriting.
@@ -51,8 +51,8 @@ TABLE_FINGERPRINT = "| security review | everyday | frontier |"
 
 # Each plugin's own copy of the tier table, held equal to the source below.
 TABLE_COPIES = (
-    "plugins/agentic-workflow/reference/models.md",
     "plugins/programmer/reference/models.md",
+    "plugins/programming-team/reference/models.md",
     "plugins/reviewer/reference/models.md",
 )
 

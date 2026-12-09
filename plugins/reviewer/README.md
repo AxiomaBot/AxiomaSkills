@@ -118,6 +118,13 @@ A posted report is an audit trail, not an authority. On a repository where
 people outside the project can comment, anyone can post a comment that looks
 like one, so whatever acts on fetched reports must check who wrote them.
 
+## Requirements
+
+- `git`, and Python 3.10+ on `PATH` for the context script, which is
+  standard library only.
+- For a PR: `gh`, signed in, and a repository on GitHub, to read the PR and
+  post the reports. A branch with no PR needs neither.
+
 ## Model
 
 The quality reviewer runs on the quality-review tier and the security

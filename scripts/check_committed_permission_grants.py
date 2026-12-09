@@ -5,8 +5,9 @@ A grant in a tracked `.claude/settings*.json` is a standing auto-approve for
 every future agent session in the repository. A prompt you answer once is a
 decision; a committed grant is a policy, and it outlives whatever made it look
 reasonable. Grants belong in untracked local config, which is why the
-`auto-chunk` skill forbids committing one to obtain a tool a run needs. This is
-the check that makes that rule true rather than aspirational.
+`programming-team` plugin's `run` skill forbids committing one to obtain a
+tool a run needs. This is the check that makes that rule true rather than
+aspirational.
 
 It is an ABSOLUTE check, not a comparison with the base branch. That is the
 whole design, and it is deliberately narrower than it once was:

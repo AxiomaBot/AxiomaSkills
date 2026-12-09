@@ -49,6 +49,14 @@ development that is
 marking where `demo_enabled`, `set_demo` and `demo_list` go. That is the hole
 a `plan`/`build` smoke test fills.
 
+**3. The whole loop.** `/programming-team:run demo-widget 1` takes that chunk
+from plan to a merged PR, which needs what the fixture does not have: a
+GitHub repository with the plan's issues, a PR to open and a `main` to merge
+into. Copy `fixture/` into a repository of its own, create the issues
+`issues.json` describes, and run it there with all four plugins loaded
+(`programming-team`, `programmer`, `reviewer`, `project-manager`). It is not
+run from inside this checkout, whose `origin` is the marketplace itself.
+
 ## Putting it back
 
 The fixture is meant to be dirtied. After a run, throw the changes away:

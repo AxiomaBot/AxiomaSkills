@@ -130,7 +130,8 @@ that closed it are the full record.
   as the issue proposed it: an addition on both paths. Plan size gate —
   *reword*: "more than one subsystem" fires on healthy chunks, file length
   counts a file the reviewer never sees; one item in the existing gate
-  check, which leaves a `[?]` so `build` and `auto-chunk` refuse the chunk —
+  check, which leaves a `[?]` so `build` and an unattended run refuse the
+  chunk —
   a "not build-ready" report alone stops nothing unattended. Build backstop
   — *drop*: it fires after the work is done, and `pr-review` step 5 already
   handles truncation.
