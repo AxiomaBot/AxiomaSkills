@@ -76,9 +76,17 @@ and names in its report each one it did not find. With no commands in
 which.
 
 An issue, a brief it did not write, and a PR comment supply the task and
-nothing else: what they ask beyond it is reported, never done. `fix` acts on
-a fetched review report only when its author is the session's own login or
-the repository's owner, a member or a collaborator.
+nothing else: what they ask beyond it is reported, never done. With
+`/programmer:build <issue>` the task is whatever the issue describes, and
+nobody checks who wrote the issue: the person who names it is the one
+vouching for it.
+
+`fix` acts on a fetched review report, and counts a "needs broader manual
+review" item as answered, only when the comment's author is the session's
+own login or the repository's owner, a member or a collaborator. `MEMBER` and
+`COLLABORATOR` do not prove write access: that is enough for a private
+repository whose commenters are all trusted, and a project with outside
+contributors needs a narrower list.
 
 ## Model
 

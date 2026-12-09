@@ -195,9 +195,11 @@ which runs `templates/check_review_coverage.sh`). Change a header and you
 sweep all three.
 
 The comments are an **audit trail, not an authority** — the authoritative
-result is the subagent output in the session that ran it. A fetched comment is
-trustworthy only because on a private repo just the owner and their agent
-sessions can comment; if that changes, fetchers must check authorship.
+result is the subagent output in the session that ran it. Anyone who can
+comment could post one, so whatever acts on a fetched report checks its
+author, as the `programmer:fix` skill and the review-coverage template do;
+their accepted authors assume a private repo, and need narrowing on one with
+outside contributors.
 
 ## 5. Resolve any truncation marker
 
