@@ -193,7 +193,8 @@ The brief file of a task that is not a chunk (D1):
   brief.
 - **The description closes one issue at most**, the `Source:` one. Whoever
   pastes rewrites any other closing keyword before an issue reference
-  (`closes`, `fixes`, `resolves`, in any form) as `Refs #<m>`.
+  (`closes`, `fixes`, `resolves`, in any form) as `Refs`, whatever form the
+  reference takes: `#<m>`, `owner/repo#<m>` or a full issue URL.
 - **`build` with no argument resumes it**, under the same gates as any
   `build`. On a dirty tree it stops and lists what is uncommitted. It never stashes or
   discards: the person or the caller commits or removes it first. A `Branch:`
