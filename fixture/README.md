@@ -1,19 +1,19 @@
 # `fixture/` — a toy project for smoke-testing a skill change
 
 `demo-shop` is not a real project. It is the smallest repository that still
-satisfies every rule the `workflow` skill's `check` mode enforces: two
+satisfies every rule the `project-manager:check` skill enforces: two
 features (`demo-foundation`, closed; `demo-widget`, mid-flight), one chunk
 with a build contract, one dependency edge between features, one real
 dark-ship gate, and lint/format/test commands that are stubs which always
 exit 0. Nothing here needs a language toolchain — the point is to exercise
-the *workflow* skills, not a build.
+the roles' skills, not a build.
 
 ## Smoke-test a skill change
 
 **1. The layout check, from the plugin repo root:**
 
 ```bash
-python plugins/agentic-workflow/skills/workflow/scripts/workflow_check.py \
+python plugins/project-manager/scripts/workflow_check.py \
   --root fixture --issues fixture/issues.json
 ```
 
@@ -24,7 +24,9 @@ items), and `--issues` makes the check and `progress.py` read that instead of
 calling GitHub. A skill smoke-tested here that tries to write an issue has
 nowhere to write it: that step is tested against a real repository.
 
-Exit 0 and `workflow check: OK` is the expected result on a clean checkout.
+Exit 0 and `layout check: OK, 1 note(s)` is the expected result on a clean
+checkout. The note is the missing review-coverage job: the fixture has no
+`.github/workflows/`, so it shows the case a project in that state is in.
 The script is standard library only, so any Python 3.10+ will run it; a
 consuming project prefixes it with whatever its own `AGENTS.md` → Commands
 uses to run Python (`poetry run`, `uv run`, or nothing).
@@ -32,13 +34,14 @@ uses to run Python (`poetry run`, `uv run`, or nothing).
 **2. The skill you actually changed.** Open a Claude Code session with its
 working directory set to `fixture/` and the plugins loaded — during
 development that is
-`claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow --plugin-dir /path/to/AxiomaSkills/plugins/programmer`
+`claude --plugin-dir /path/to/AxiomaSkills/plugins/project-manager --plugin-dir /path/to/AxiomaSkills/plugins/programmer`
 — then invoke the skill by its namespaced name and watch what it writes:
 
 ```shell
-/agentic-workflow:workflow check
+/project-manager:check
 /programmer:plan demo-widget 1
 /programmer:build demo-widget 1
+/project-manager:handoff demo-widget 1
 ```
 
 `demo-widget`'s chunk 1 is deliberately planned but **not built**:

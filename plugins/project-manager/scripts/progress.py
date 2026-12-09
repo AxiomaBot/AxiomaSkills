@@ -9,7 +9,7 @@ file; it never edits the project.
 What it reads:
 
 * ``roadmap.md`` -- the H1, for the project name.
-* The feature issues, through the ``workflow`` skill's ``plan_issues.py``:
+* The feature issues, through this plugin's ``scripts/plan_issues.py``:
   each feature's status, the first line of its body, what it shipped as, its
   "blocked by" links and its chunk issues.
 * ``docs/features/<slug>/feature.md`` for every feature with a folder: the
@@ -35,26 +35,32 @@ dependency is a chip only, because a line that skipped a wave would pass
 behind the cards between and read as an edge it is not. What a feature waits
 on from Shipped is met by definition and shown only as a chip. A cycle cannot
 hang the layout: a feature met again while its own wave is being worked out
-counts as wave 1 (``workflow check`` reports the cycle itself).
+counts as wave 1 (the ``check`` skill reports the cycle itself).
 
-The section and frontmatter parsers are the ``workflow`` skill's own, loaded
-from ``workflow_check.py`` by path, so anything the layout check accepts is
+The section and frontmatter parsers are the layout check's own, loaded from
+``scripts/workflow_check.py`` by path, so anything the layout check accepts is
 read the same way here.
 
-The headline, summary and per-feature notes come from the caller. Everything
-printed from the repository or the arguments is HTML-escaped.
+The headline, summary and per-feature notes come from the caller, each
+either as an argument or, with ``--headline-file``, ``--summary-file`` and
+``--note-file``, from a file holding the same text (a note file holds one
+``<slug>=<text>``). A file keeps text copied out of a repository off the
+command line, where a shell would read it. Everything printed from the
+repository or the arguments is HTML-escaped.
 
 Exit status is 0 when the page was written and 2 on a usage error: no
-``roadmap.md``, issues that cannot be read, or a ``--target`` or ``--note``
-naming a feature the page does not show. ``--target`` ends the page at that
-feature; features after it in issue order are left off, and the page says
-how many. ``--issues`` reads a ``plan_issues.py show --out`` snapshot instead
-of calling GitHub.
+``roadmap.md``, issues or a ``--*-file`` that cannot be read, or a
+``--target`` or note naming a feature the page does not show. ``--target``
+ends the page at that feature; features after it in issue order are left
+off, and the page says how many. ``--issues`` reads a
+``plan_issues.py show --out`` snapshot instead of calling GitHub.
 
 Usage::
 
-    python skills/progress/scripts/progress.py --out PATH [--root REPO]
-        [--headline TEXT] [--summary TEXT] [--note SLUG=TEXT ...]
+    python scripts/progress.py --out PATH [--root REPO]
+        [--headline TEXT | --headline-file FILE]
+        [--summary TEXT | --summary-file FILE]
+        [--note SLUG=TEXT ...] [--note-file FILE ...]
         [--target SLUG] [--date YYYY-MM-DD] [--fragment] [--issues FILE]
 """
 
@@ -70,9 +76,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-CHECK_SCRIPT = (
-    Path(__file__).resolve().parents[2] / "workflow" / "scripts" / "workflow_check.py"
-)
+CHECK_SCRIPT = Path(__file__).resolve().parent / "workflow_check.py"
 
 
 def _load_workflow_check():
@@ -442,7 +446,7 @@ def _card(feature: Feature, position: int, focus: bool, target: bool) -> str:
         classes.append("target")
     done = feature.kind == "done"
     mismatch = ""
-    # The same allowance `workflow check` makes: on a chunk's own branch the
+    # The same allowance the layout check makes: on a chunk's own branch the
     # file is one merge ahead of the issue.
     agreed = (feature.kind, feature.landing_status)
     if feature.folder_status and feature.folder_status not in agreed:
@@ -828,26 +832,46 @@ def _notes(values: list[str]) -> dict[str, str]:
     for value in values:
         slug, sep, text = value.partition("=")
         if not sep or not slug.strip() or not text.strip():
-            raise UsageError(f"--note `{value}` is not `<slug>=<text>`")
+            raise UsageError(f"the note `{value}` is not `<slug>=<text>`")
         notes[slug.strip()] = text.strip()
     return notes
+
+
+def _read_value(path: Path, option: str) -> str:
+    """The text of a ``--*-file`` argument, without its surrounding blanks."""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(f"{option} {path}: cannot be read ({error})") from error
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--headline")
-    parser.add_argument("--summary")
+    headline = parser.add_mutually_exclusive_group()
+    headline.add_argument("--headline")
+    headline.add_argument("--headline-file", type=Path, metavar="FILE")
+    summary = parser.add_mutually_exclusive_group()
+    summary.add_argument("--summary")
+    summary.add_argument("--summary-file", type=Path, metavar="FILE")
     parser.add_argument("--note", action="append", default=[], metavar="SLUG=TEXT")
+    parser.add_argument(
+        "--note-file", action="append", default=[], type=Path, metavar="FILE"
+    )
     parser.add_argument("--target", metavar="SLUG")
     parser.add_argument("--date", default=date.today().isoformat())
     parser.add_argument("--fragment", action="store_true")
     parser.add_argument("--issues", type=Path, help="a plan_issues.py snapshot")
     args = parser.parse_args(argv)
     try:
+        if args.headline_file:
+            args.headline = _read_value(args.headline_file, "--headline-file")
+        if args.summary_file:
+            args.summary = _read_value(args.summary_file, "--summary-file")
+        notes = args.note + [_read_value(p, "--note-file") for p in args.note_file]
         plan = plan_issues.load(args.root, args.issues) if args.issues else None
-        page = build(args.root, args.target, _notes(args.note), plan)
+        page = build(args.root, args.target, _notes(notes), plan)
     except (UsageError, plan_issues.PlanError) as error:
         print(f"progress: {error}", file=sys.stderr)
         return 2

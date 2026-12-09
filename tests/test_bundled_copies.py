@@ -1,26 +1,32 @@
 """Pin the things this repo would otherwise keep in more than one place.
 
-Three kinds of duplication are unavoidable here and one is not:
+Four kinds of duplication are unavoidable here and one is not:
 
-* `templates/` holds what the `workflow` skill's `init` mode copies into a
+* `templates/` holds what the project manager's `setup` skill copies into a
   consuming project, and this repo dogfoods the same guard from `scripts/`.
   Two copies, no check between them, and they drift the moment either is
   edited by hand -- a drifted guard being worse than none, since the version
   CI proves green is not the version consumers are handed.
 * A role reads only its own plugin's files (README, "Roles and teams"), so a
-  role whose skills read the tier table ships its own copy of
-  `reference/models.md`, held byte for byte equal to the source by the same
-  test as the guard. The programmer also ships its own `plan_issues.py`, held
-  the same way, and `reference/issues.md`, held equal but for the one line
-  that gives the script's path in the plugin that ships it.
+  role whose skills read the tier table ships its own copy of the project
+  manager's `reference/models.md`, held byte for byte equal to the source by
+  the same test as the guard; so does `agentic-workflow`, for `auto-chunk`.
+  The programmer also ships its own `scripts/plan_issues.py` and
+  `reference/issues.md`, held the same way. Both plugins keep the script at
+  the same path, so the copy of `issues.md` needs no rewriting.
 * `fixture/` is a real consuming project, so it legitimately holds its own
-  copy of what `init` wrote into it -- the two fixed sections of
+  copy of what `setup` wrote into it -- the two fixed sections of
   `templates/agents-sections.md` that never vary by project (`## Weak spots`
   in full; `## Release model`'s three floor bullets, everything but the
   project's own deploy-trigger line). Pinned, not
   eliminated. This is also where the fixture's own `## Release model` bullet
   drifted from the template by one clause before this file existed to catch
   it -- exactly the failure mode these tests are for.
+* A rule two skills state, each in its own words, is pinned by the one fact
+  that must not drift: the chunk size rule's rough guide, in the
+  programmer's `plan` and the project manager's `roadmap detail`, and the
+  `Build model:` line the layout check requires of the chunk file the
+  programmer's template writes.
 * Prose *about* the tier table is not duplication anyone needs.
   `reference/models.md` is its single source; the skills and the README point
   at it, and the fixture deliberately has no copy, because a project without
@@ -37,20 +43,21 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugins" / "agentic-workflow"
+PLUGIN = REPO / "plugins" / "project-manager"
 MODELS_REFERENCE = PLUGIN / "reference" / "models.md"
 
 # The one row distinctive enough to find a stray copy of the table by.
 TABLE_FINGERPRINT = "| security review | everyday | frontier |"
 
-# Each role's own copy of the tier table, held equal to the source below.
+# Each plugin's own copy of the tier table, held equal to the source below.
 TABLE_COPIES = (
+    "plugins/agentic-workflow/reference/models.md",
     "plugins/programmer/reference/models.md",
     "plugins/reviewer/reference/models.md",
 )
 
 # Where the tier table may legitimately appear: its source and those copies.
-TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md", *TABLE_COPIES}
+TABLE_HOMES = {"plugins/project-manager/reference/models.md", *TABLE_COPIES}
 
 AGENTS_SECTIONS_TEMPLATE = PLUGIN / "templates" / "agents-sections.md"
 FIXTURE_AGENTS = REPO / "fixture" / "AGENTS.md"
@@ -74,7 +81,7 @@ def _fenced_markdown_body(text: str) -> str:
 
 
 def _load_workflow_check():
-    script = PLUGIN / "skills" / "workflow" / "scripts" / "workflow_check.py"
+    script = PLUGIN / "scripts" / "workflow_check.py"
     spec = importlib.util.spec_from_file_location("workflow_check_copies", script)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -109,12 +116,16 @@ def _table_tiers(text: str) -> tuple[str, ...]:
     [
         (
             "scripts/check_committed_permission_grants.py",
-            "plugins/agentic-workflow/templates/check_committed_permission_grants.py",
+            "plugins/project-manager/templates/check_committed_permission_grants.py",
         ),
-        *(("plugins/agentic-workflow/reference/models.md", c) for c in TABLE_COPIES),
+        *(("plugins/project-manager/reference/models.md", c) for c in TABLE_COPIES),
         (
-            "plugins/agentic-workflow/skills/workflow/scripts/plan_issues.py",
+            "plugins/project-manager/scripts/plan_issues.py",
             "plugins/programmer/scripts/plan_issues.py",
+        ),
+        (
+            "plugins/project-manager/reference/issues.md",
+            "plugins/programmer/reference/issues.md",
         ),
     ],
 )
@@ -124,37 +135,6 @@ def test_each_copy_is_byte_for_byte_its_source(ours: str, shipped: str):
     assert ship.exists(), f"{shipped} is missing"
     assert run.read_bytes() == ship.read_bytes(), (
         f"{ours} and {shipped} have drifted; apply the edit to both"
-    )
-
-
-# A copy that differs from its source by exactly one path: where the script it
-# names lives in the plugin that ships the copy. Each pair is (in the source,
-# in the copy), and the source must hold it exactly once, so the pin cannot
-# pass by replacing nothing.
-REWRITTEN_COPIES = [
-    (
-        "plugins/agentic-workflow/reference/issues.md",
-        "plugins/programmer/reference/issues.md",
-        (
-            "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py",
-            "${CLAUDE_PLUGIN_ROOT}/scripts/plan_issues.py",
-        ),
-    ),
-]
-
-
-@pytest.mark.parametrize(
-    ("ours", "shipped", "path"), REWRITTEN_COPIES, ids=[c[1] for c in REWRITTEN_COPIES]
-)
-def test_each_rewritten_copy_is_its_source_but_for_one_path(
-    ours: str, shipped: str, path: tuple[str, str]
-):
-    source = (REPO / ours).read_text(encoding="utf-8")
-    old, new = path
-    assert source.count(old) == 1, f"{ours} no longer names `{old}` exactly once"
-    assert (REPO / shipped).read_text(encoding="utf-8") == source.replace(old, new), (
-        f"{ours} and {shipped} have drifted; apply the edit to both, keeping "
-        f"`{new}` in the copy"
     )
 
 
@@ -228,6 +208,55 @@ def test_the_tier_table_lives_only_in_its_source_and_pinned_copies():
         "single source — point at it instead of restating it, or, for a role "
         "whose skills read it, list the role's copy in TABLE_COPIES"
     )
+
+
+# --- one rule, stated in two roles' skills ---
+
+PLAN_SKILL = REPO / "plugins" / "programmer" / "skills" / "plan" / "SKILL.md"
+ROADMAP_SKILL = PLUGIN / "skills" / "roadmap" / "SKILL.md"
+CHUNK_TEMPLATE = REPO / "plugins" / "programmer" / "templates" / "chunk.md"
+SIZE_GUIDE = re.compile(r"as\s+a\s+rough\s+guide,\s+about\s+([\d,]+)\s+added\s+lines")
+"""The guide alone, as each skill states it. ``\\s+`` only lets the phrase wrap
+at a line break; nothing bridges from elsewhere in the file to the number."""
+
+
+def test_the_chunk_size_rule_gives_one_guide_in_both_skills():
+    """`roadmap detail` cuts a chunk to fit one complete review, and
+    `programmer:plan` refuses one that has outgrown it. Two statements of one
+    rule: the rough guide in both must be the same number, or a chunk the
+    roadmap cut is one the plan sends back. Each states it exactly once, so
+    a second, different number in the same file cannot hide behind the first."""
+    guides = {}
+    for path in (PLAN_SKILL, ROADMAP_SKILL):
+        rel = path.relative_to(REPO)
+        found = SIZE_GUIDE.findall(path.read_text(encoding="utf-8"))
+        assert found, f"{rel} no longer states the size guide"
+        assert len(found) == 1, f"{rel} states the size guide {len(found)} times"
+        guides[str(rel)] = found[0]
+    assert len(set(guides.values())) == 1, (
+        f"the chunk size guide differs: {guides}; change both together"
+    )
+
+
+def test_a_chunk_file_from_the_programmers_template_passes_the_check(
+    tmp_path: Path,
+):
+    """The programmer owns the chunk template and the project manager's check
+    reads the files written from it. The check enforces no heading of a chunk
+    file, only its name and its `Build model:` line, so this writes the
+    template as a chunk file and holds it to exactly what the check reads."""
+    wc = _load_workflow_check()
+    template = CHUNK_TEMPLATE.read_text(encoding="utf-8")
+    assert wc.BUILD_MODEL.search(template), (
+        "plugins/programmer/templates/chunk.md has lost the `Build model:` line "
+        "the layout check requires of every chunk file"
+    )
+    folder = tmp_path / "docs" / "features" / "alpha"
+    (folder / "chunks").mkdir(parents=True)
+    (folder / "chunks" / "1-first.md").write_text(template, encoding="utf-8")
+    report = wc.Report()
+    wc.check_chunks(report, "## Chunks\n### 1 — First\n- [ ] a task\n", folder)
+    assert report.findings == []
 
 
 # --- fixture/AGENTS.md's fixed sections are pinned to their template ---

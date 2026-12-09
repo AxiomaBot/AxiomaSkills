@@ -1,9 +1,8 @@
 ---
-description: Scaffold or migrate a project into the per-feature workflow layout (init), or verify it (check) — the layout, the AGENTS.md sections, a project's own model table, and every depends-on entry
-argument-hint: init | check
+description: Scaffold or migrate a project into the managed-project layout — the roadmap, the feature folders, the AGENTS.md sections, the PR guards and the plan's issues — then run check. Attended only.
 ---
 
-# Workflow — scaffold and verify the layout
+# Setup — scaffold the layout
 
 **Tier:** coding (floor scoped) — stop if this session is below it; never
 switch the session down. The floor, and the model each capability maps to
@@ -15,46 +14,10 @@ rest of the layout by path and by heading: `roadmap.md` for the direction,
 `docs/features/<slug>/feature.md` for a feature, its `chunks/` for build
 contracts, `docs/weak-spots.md` for the recurring mistakes, and named
 sections of `AGENTS.md`. The issue conventions are in
-`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`. `check` verifies the files and
-the issues against each other; `init` writes the skeleton `check` expects.
+`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`. This skill writes the skeleton;
+the `check` skill verifies the files and the issues against each other.
 
-## `check`
-
-Run with the project's own Python (see `AGENTS.md` → Commands — e.g.
-`poetry run python`, `uv run python`, or plain `python3`; the script is
-stdlib-only):
-
-```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/workflow_check.py
-```
-
-It reads the issues with `gh api`. Where GitHub cannot be reached, issues
-that cannot be read are a finding, never a pass; `--offline` checks the files
-alone and says on its last line that the issues were not checked. Report an
-offline run as exactly that.
-
-Exit 0 means every rule held. Otherwise each line is `<file>: <what>` —
-quote them verbatim. The script is the contract and its docstring lists every
-rule; don't re-derive a rule by reading the files yourself, and a rule that
-is wrong is a change to this skill's script, in its own PR.
-
-What a pass does **not** mean: these are checks on the layout and on the
-shape of what the files claim, not on the behaviour they describe. A
-`dark-ship` line passes when it names a non-UI code reference — not because
-anything confirmed that gate exists, is reached on every path, or defaults
-off. Read a clean run as "nothing structural is missing", never as evidence
-that a control holds.
-
-`check` writes nothing. Fix a finding as an ordinary edit after reporting:
-attended, ask which to fix now; unattended, fix only the mechanical ones — a
-missing section, a missing `manual_tests.md` — and escalate anything that
-needs a decision: a `dark-ship` line, a dependency on a chunk that does not
-exist, a feature with an issue but no folder, a chunk with no issue, and **a
-status that disagrees between a feature's issue and its `feature.md`**. The
-check reports that the two disagree; it cannot tell you which is right, and
-guessing can quietly reverse a human's `done`.
-
-## `init`
+## Starting points
 
 Attended only: the direction paragraph and the feature list are the user's
 judgment. Stop if there is no one to ask, and stop if `gh api` cannot reach
@@ -79,7 +42,7 @@ starting points, one result:
   actionable entries of the deferred log become deferred issues; the
   recurring-blocker list from any build or review prompt seeds
   `docs/weak-spots.md` one line each, anecdotes dropped.
-- **Upgrade from 0.7 or earlier** — the layout is this one, except that the
+- **Upgrade from `agentic-workflow` 0.7 or earlier** — the layout is this one, except that the
   plan is in files: `roadmap.md` has `## Features`, `## Done` and
   `## Backlog`, and `docs/deferred.md` holds the entries. Move it, changing
   nothing in the plan itself:
@@ -145,13 +108,25 @@ Then, in order:
    `scripts/check_committed_permission_grants.py` (run as `python3 <path>`,
    stdlib-only) — gitleaks on the PR's commits and the
    committed-permission-grant guard, the deterministic floor under
-   everything the agents do. Review coverage is the `reviewer` plugin's
-   template now: tell the user to adopt it as that plugin's README says,
-   since this workflow reviews every head. This workflow and this script
+   everything the agents do. This workflow and this script
    are committed to the project, never regenerated from the plugin at review
    time: GitHub Actions runs against the project's own checkout, not the
    plugin's.
-4. Run `check`. `init` is done only when it passes.
+
+   **Review coverage** — the check that each head has both reviews posted —
+   is the `reviewer` plugin's template, and this skill cannot read another
+   plugin's files. When the session offers the reviewer's skills
+   (`/reviewer:pr-review`), tell the user exactly what to copy from that
+   plugin's `templates/` folder: `review-coverage.yml` to
+   `.github/workflows/review-coverage.yml`, and `check_review_coverage.sh`
+   to `scripts/check_review_coverage.sh`, made executable. Without the
+   reviewer, say to install it and copy the same two files. Either way, say
+   plainly that until the project adopts them, nothing marks a head that
+   nobody reviewed.
+4. Run the `check` skill. It writes nothing, and its findings are in what
+   this setup just wrote, so fix them here, asking where one needs a
+   decision, and run it again: setup is done only when it passes. Its note
+   on a missing review-coverage job does not hold setup up.
 
 ### Templates
 

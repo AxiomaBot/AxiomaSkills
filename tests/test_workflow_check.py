@@ -1,4 +1,4 @@
-"""Tests for the layout check behind the `workflow` skill's `check` mode.
+"""Tests for the layout check behind the project manager's `check` skill.
 
 Each test builds the smallest project that passes, breaks exactly one rule,
 and asserts the one finding that names it. The passing fixture is the
@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugins" / "agentic-workflow"
-SCRIPT = PLUGIN / "skills" / "workflow" / "scripts" / "workflow_check.py"
+PLUGIN = REPO / "plugins" / "project-manager"
+SCRIPT = PLUGIN / "scripts" / "workflow_check.py"
 FIXTURE = REPO / "fixture"
 
 
@@ -199,6 +199,14 @@ def test_the_bundled_fixture_passes():
     assert _findings(FIXTURE) == []
 
 
+def test_the_bundled_fixture_has_only_the_review_coverage_note():
+    """`fixture/README.md` promises `layout check: OK, 1 note(s)`, and says
+    which note: the fixture has no `.github/workflows/`."""
+    report = wc.run(FIXTURE, plan=_plan(FIXTURE))
+    assert report.notes == [f".github/workflows: note: {wc.REVIEW_COVERAGE_NOTE}"]
+    assert "`layout check: OK, 1 note(s)`" in (FIXTURE / "README.md").read_text()
+
+
 def test_cli_exit_status(project: Path, capsys):
     args = ["--root", str(project), "--issues", str(project / "issues.json")]
     assert wc.main(args) == 0
@@ -206,6 +214,138 @@ def test_cli_exit_status(project: Path, capsys):
     (project / "roadmap.md").unlink()
     assert wc.main(args) == 1
     assert "roadmap.md: missing" in capsys.readouterr().out
+
+
+# --- the review-coverage note --------------------------------------------------
+
+
+def _notes(root: Path) -> list[str]:
+    return wc.run(root, plan=_plan(root)).notes
+
+
+def test_no_review_coverage_job_is_a_note_and_never_a_failure(project: Path, capsys):
+    """The job is the reviewer's template, which a project may not have
+    adopted: its absence is said, with what to copy, and passes."""
+    assert _notes(project) == [f".github/workflows: note: {wc.REVIEW_COVERAGE_NOTE}"]
+    assert "templates/review-coverage.yml" in wc.REVIEW_COVERAGE_NOTE
+    args = ["--root", str(project), "--issues", str(project / "issues.json")]
+    assert wc.main(args) == 0
+    out = capsys.readouterr().out
+    assert "nothing marks a head that nobody reviewed" in out
+    assert out.rstrip().endswith("layout check: OK, 1 note(s)")
+
+
+@pytest.mark.parametrize("name", ["review-coverage.yml", "pr-guards.yaml"])
+def test_a_review_coverage_job_in_any_workflow_silences_the_note(
+    project: Path, name: str
+):
+    """The reviewer's own file, or the job an older pr-guards.yml carried."""
+    _write(
+        project,
+        f".github/workflows/{name}",
+        "on: pull_request\njobs:\n  review-coverage:\n    runs-on: ubuntu-latest\n",
+    )
+    assert _notes(project) == []
+
+
+def test_a_workflow_that_only_mentions_review_coverage_does_not_count(
+    project: Path,
+):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "# see review-coverage: later\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_a_review_coverage_key_at_column_zero_does_not_count(project: Path):
+    """A job sits under ``jobs:``, so its id is indented; a top-level key of
+    that name is not a job."""
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\nreview-coverage:\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_the_indent_does_not_reach_across_a_line(project: Path):
+    """A blank line before a column-0 key is not an indent."""
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\n\nreview-coverage:\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_a_workflow_that_is_not_utf8_is_skipped(project: Path):
+    """Skipped without raising, and the files after it are still read."""
+    workflows = project / ".github" / "workflows"
+    workflows.mkdir(parents=True, exist_ok=True)
+    (workflows / "a-binary.yml").write_bytes(b"jobs:\n  \xff\xfe review-coverage:\n")
+    assert len(_notes(project)) == 1
+    _write(
+        project,
+        ".github/workflows/review-coverage.yml",
+        "jobs:\n  review-coverage:\n    runs-on: x\n",
+    )
+    assert _notes(project) == []
+
+
+def test_a_workflow_that_cannot_be_read_is_skipped(project: Path, monkeypatch):
+    workflows = project / ".github" / "workflows"
+    _write(project, ".github/workflows/a-locked.yml", "jobs:\n  review-coverage:\n")
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == workflows / "a-locked.yml":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert len(_notes(project)) == 1
+
+
+def test_a_key_nested_deeper_under_a_job_does_not_count(project: Path):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  test:\n    runs-on: x\n    steps:\n"
+        "      - uses: some/action@v1\n        with:\n"
+        "          review-coverage: true\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_a_key_inside_a_run_block_does_not_count(project: Path):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  test:\n    runs-on: x\n    steps:\n"
+        "      - run: |\n          cat <<EOF\n          review-coverage:\n"
+        "          EOF\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_job_ids_are_the_keys_at_the_first_indent_under_jobs():
+    workflow = (
+        "on:\n  push:\n    review-coverage:\n"
+        "jobs:\n  # a comment first\n\n  build:  # trailing\n    runs-on: x\n"
+        "    review-coverage:\n  review-coverage:\n    runs-on: x\n"
+        "env:\n  review-coverage: 1\n"
+    )
+    assert wc.job_ids(workflow) == ["build", "review-coverage"]
+    assert wc.job_ids("on: push\n") == []
+
+
+def test_the_reviewer_template_is_a_review_coverage_job():
+    """The check must find the job in the file the note tells you to copy."""
+    template = REPO / "plugins" / "reviewer" / "templates" / "review-coverage.yml"
+    ids = wc.job_ids(template.read_text(encoding="utf-8"))
+    assert wc.REVIEW_COVERAGE_JOB_ID in ids
 
 
 # --- layout and sections -------------------------------------------------------

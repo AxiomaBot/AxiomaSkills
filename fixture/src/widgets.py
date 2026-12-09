@@ -3,7 +3,7 @@
 Deliberately trivial. It exists so that a skill under test has real code to
 read, a real `dark-ship` gate to point at, and a real place to add a chunk.
 The `demo_*` half is what `demo-widget`'s chunk 1 is planned against, and is
-intentionally *not* implemented yet: a smoke test of the `build` skill has
+intentionally *not* implemented yet: a smoke test of the `programmer:build` skill has
 something to build.
 """
 

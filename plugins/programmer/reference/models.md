@@ -14,10 +14,10 @@ Each capability is named for the work it is for, not for its rank:
 
 | Tier | Floor | Recommended | Effort | Go one up when |
 |------|-------|-------------|--------|----------------|
-| planning | everyday | everyday | high | the feature touches auth, tokens, the data model, or a migration; a roadmap `init`/`refine` with open product questions; a retro that proposes removing rules |
-| coding | scoped | everyday | medium | the chunk file says so; the chunk touches shared services, a migration, or concurrency; the previous chunk in the same subsystem bounced in review |
+| planning | everyday | everyday | high | the task touches auth, tokens, the data model, or a migration; a roadmap written or changed with open product questions; a retro that proposes removing rules |
+| coding | scoped | everyday | medium | the brief's `Build model:` line says so; the change touches shared services, a migration, or concurrency; the previous change in the same subsystem bounced in review |
 | fix-review | scoped | everyday | medium | — |
-| quality review | scoped | everyday | high | the diff changes the review contract itself, or `--model` is passed to the `pr-review` skill |
+| quality review | scoped | everyday | high | the diff changes the review contract itself, or the caller asks for a higher model |
 | security review | everyday | frontier | high | — |
 
 An attended skill stops if the session model is below its tier's floor and
@@ -32,10 +32,11 @@ and say so in the report: `<model> (fallback: <wanted> unavailable)`. A
 refused model is a fallback, not a failed run; below the floor there is no
 fallback, and the skill stops and reports it.
 
-**`scoped` still builds.** The coding recommendation is `everyday`, but the
-planner may set `Build model: scoped` when it can say why the chunk is
-mechanical: a rename, bookkeeping, a generated file. The bookkeeping skills
-(`handoff`, `progress`, `workflow check`) stay on the coding floor.
+**`scoped` still builds.** The coding recommendation is `everyday`, but a
+brief's `Build model:` line may say `scoped` when the planner can say why the
+change is mechanical: a rename, bookkeeping, a generated file. A skill that
+only keeps a project's files and issues in order runs on the coding tier, so
+its `scoped` floor is enough.
 
 ### Providers
 

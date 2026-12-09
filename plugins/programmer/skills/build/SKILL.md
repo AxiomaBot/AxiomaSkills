@@ -179,6 +179,6 @@ This skill never runs `handoff` and never runs a review.
      command: it quotes text that may come from an issue or a file, full of
      backticks.
 
-   End the report with `Next:` the PR; for a chunk, run `handoff`, push and
-   mark it ready; then run `/reviewer:pr-review`, or, where this session has
+   End the report with `Next:` the PR; for a chunk, run `handoff`, commit
+   its two files, push and mark it ready; then run `/reviewer:pr-review`, or, where this session has
    no reviewer, say that no review has run.

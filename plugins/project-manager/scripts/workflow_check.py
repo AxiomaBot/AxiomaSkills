@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Verify a project against the per-feature workflow layout.
 
-The `workflow` skill's `check` mode (`skills/workflow/SKILL.md`, in the
-`agentic-workflow` plugin) runs this instead of reading the layout by prompt:
-every rule below is a fact about files that a skill downstream depends on,
-and a prompt that re-derives them drifts.
+The `check` skill (`skills/check/SKILL.md`, in the `project-manager`
+plugin) runs this instead of reading the layout by prompt, and `setup` runs
+it last: every rule below is a fact about files that a skill downstream
+depends on, and a prompt that re-derives them drifts.
 
 What is checked, in order:
 
@@ -50,8 +50,8 @@ What is checked, in order:
   ``manual_tests.md`` beside it once the feature is ``building``;
 * every ``depends-on`` entry names ``<feature>/<chunk>`` where both exist;
 * every ``chunks/<n>-<slug>.md`` names a chunk ``feature.md`` has a heading
-  for, and carries the ``Build model:`` line ``/build`` refuses to start
-  without;
+  for, and carries the ``Build model:`` line ``/programmer:build`` refuses to
+  start without;
 * every ``dark-ship`` line names a server-side enforcement point, as a
   backticked reference shaped like code (a path, a dotted or underscored
   identifier, a call) that is not a template, stylesheet or script -- free
@@ -60,16 +60,24 @@ What is checked, in order:
 * ``docs/weak-spots.md`` -- the five columns present, every row carrying all
   five, at most 30 rows.
 
+One more line is a **note**, not a finding: a project with no
+``review-coverage`` job in ``.github/workflows/``. Until it adopts the one
+the ``reviewer`` plugin ships, nothing marks a head that nobody reviewed. The
+job is another plugin's template, which a project may adopt or not, so its
+absence never fails the check; the note says what to copy, and from where.
+
 A file that cannot be *read* is itself a finding rather than a traceback.
 Directory traversal is not wrapped: an unreadable ``docs/features/`` still
 raises, which is a broken checkout rather than a layout problem.
 
-Exit status is 0 when nothing fails, 1 otherwise. Each finding is one line,
-``<file>: <what>``, so the output can be quoted verbatim.
+Exit status is 0 when nothing fails, 1 otherwise; a note does not change
+it. Each finding or note is one line, ``<file>: <what>``, so the output can be
+quoted verbatim; the notes come after the findings, and the last line counts
+both.
 
 Usage::
 
-    python skills/workflow/scripts/workflow_check.py [--root <repo>]
+    python scripts/workflow_check.py [--root <repo>]
         [--issues <snapshot.json> | --offline]
 
 The issues are read from GitHub with ``gh api``. ``--issues`` reads a
@@ -156,7 +164,8 @@ CHUNK_HEADING = re.compile(r"^###\s+(\S+)\s+[—-]+\s+\S")
 DEPENDS_ENTRY = re.compile(r"^([A-Za-z0-9][\w.-]*)/(\S+)")
 BACKTICKED = re.compile(r"`([^`]+)`")
 BUILD_MODEL = re.compile(r"^Build model:\s*\S", re.M)
-"""The closing line ``/plan`` writes and ``/build`` refuses to start without."""
+"""The closing line ``/programmer:plan`` writes and ``/programmer:build``
+refuses to start without."""
 
 
 class MalformedFrontmatter(Exception):
@@ -183,11 +192,19 @@ class Report:
     """
 
     findings: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    """What the project lacks that is not a layout rule: reported, never a
+    failure."""
 
     def fail(self, path: str, what: str) -> None:
         finding = f"{path}: {what}"
         if finding not in self.findings:
             self.findings.append(finding)
+
+    def note(self, path: str, what: str) -> None:
+        note = f"{path}: note: {what}"
+        if note not in self.notes:
+            self.notes.append(note)
 
     @property
     def ok(self) -> bool:
@@ -653,7 +670,7 @@ def check_roadmap(root: Path, report: Report) -> None:
             report.fail(
                 "roadmap.md",
                 f"still has a `## {title}` section; the work items are GitHub "
-                "issues (`workflow init` migrates them)",
+                "issues (`/project-manager:setup` migrates them)",
             )
 
 
@@ -855,11 +872,12 @@ def check_features(root: Path, report: Report, index: dict[str, dict] | None) ->
 
 
 def check_chunks(report: Report, feature_text: str, folder: Path) -> None:
-    """Every chunk file names a real chunk and carries the line ``/build`` needs.
+    """Every chunk file names a real chunk and carries the line
+    ``/programmer:build`` needs.
 
-    ``/build`` hard-gates on a ``Build model:`` line and finds its file by the
-    chunk number, so a mis-slugged file makes it stop with "run /plan first"
-    while a perfectly good plan sits beside it.
+    ``/programmer:build`` stops on a chunk file with no ``Build model:`` line,
+    and finds the file by the chunk number, so a mis-numbered file makes it
+    plan the chunk again while a perfectly good plan sits beside it.
     """
     chunks_dir = folder / "chunks"
     if not chunks_dir.is_dir():
@@ -912,6 +930,77 @@ def check_weak_spots(root: Path, report: Report) -> None:
         )
 
 
+REVIEW_COVERAGE_JOB_ID = "review-coverage"
+"""The job id of the ``reviewer`` plugin's ``review-coverage.yml`` (and of the
+job an older ``pr-guards.yml`` template carried). Matched by id, so a project
+that renamed the job keeps the note."""
+
+_WORKFLOW_JOBS = re.compile(r"^jobs:[ \t]*(#.*)?$")
+_JOB_ID_LINE = re.compile(r"([A-Za-z0-9_-]+):[ \t]*(#.*)?$")
+
+
+def job_ids(workflow: str) -> list[str]:
+    """The job ids of a workflow file, read by its layout, not a YAML parser.
+
+    The ids are the keys directly under the column-0 ``jobs:`` line: the
+    indent of the first line after it that is not blank or a comment is the
+    job indent, and an id is a ``<id>:`` line at exactly that indent, up to
+    the next column-0 line. A key nested deeper under a job, or a line inside
+    a ``run: |`` block, is further in and never counts.
+    """
+    ids: list[str] = []
+    lines = iter(workflow.splitlines())
+    for line in lines:
+        if _WORKFLOW_JOBS.match(line):
+            break
+    else:
+        return ids
+    indent: str | None = None
+    for line in lines:
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            continue
+        lead = line[: len(line) - len(stripped)]
+        if not lead:
+            break
+        if indent is None:
+            indent = lead
+        if lead == indent and (match := _JOB_ID_LINE.match(stripped)):
+            ids.append(match.group(1))
+    return ids
+
+
+REVIEW_COVERAGE_NOTE = (
+    "no workflow has a job with the id review-coverage under jobs:, so "
+    "nothing marks a head that nobody reviewed. "
+    "Adopt the reviewer plugin's: copy its templates/review-coverage.yml to "
+    ".github/workflows/review-coverage.yml and its "
+    "templates/check_review_coverage.sh to scripts/check_review_coverage.sh "
+    "(executable); install that plugin first if this project does not have it"
+)
+
+
+def check_review_coverage(root: Path, report: Report) -> None:
+    """A note, never a finding, when no workflow has a job whose id, under
+    ``jobs:``, is ``review-coverage`` (see ``job_ids``).
+
+    A file that cannot be read is skipped: this looks for a job, and the
+    workflows are not this check's to validate.
+    """
+    workflows = root / ".github" / "workflows"
+    if workflows.is_dir():
+        for path in sorted(workflows.iterdir()):
+            if path.suffix not in {".yml", ".yaml"} or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if REVIEW_COVERAGE_JOB_ID in job_ids(text):
+                return
+    report.note(".github/workflows", REVIEW_COVERAGE_NOTE)
+
+
 def run(root: Path, plan: dict | None = None, offline: bool = False) -> Report:
     """Check the project at ``root``.
 
@@ -935,6 +1024,7 @@ def run(root: Path, plan: dict | None = None, offline: bool = False) -> Report:
         index = check_plan(root, report, plan)
     check_features(root, report, index)
     check_weak_spots(root, report)
+    check_review_coverage(root, report)
     return report
 
 
@@ -955,15 +1045,17 @@ def main(argv: list[str] | None = None) -> int:
             plan = issues.load(root, args.issues)
         except issues.PlanError as error:
             print(f"issues: could not be read: {error}")
-            print("workflow check: 1 finding(s)")
+            print("layout check: 1 finding(s)")
             return 1
     report = run(root, plan, offline=args.offline)
-    for line in report.findings:
+    for line in report.findings + report.notes:
         print(line)
     verdict = "OK" if report.ok else f"{len(report.findings)} finding(s)"
+    if report.notes:
+        verdict += f", {len(report.notes)} note(s)"
     if args.offline:
         verdict += " (offline: the GitHub issues were not checked)"
-    print(f"workflow check: {verdict}")
+    print(f"layout check: {verdict}")
     return 0 if report.ok else 1
 
 

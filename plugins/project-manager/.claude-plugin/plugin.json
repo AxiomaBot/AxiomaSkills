@@ -1,0 +1,8 @@
+{
+  "name": "project-manager",
+  "description": "A role that keeps a managed project's structure: the layout and its check, the roadmap and the plan in GitHub issues, each chunk's bookkeeping, a progress page, and a retro at a feature's close. Setup, roadmap and retro need the person and run from the main session; the project-manager agent runs progress, check and a chunk's handoff when delegated to. Writes no code.",
+  "version": "0.1.0",
+  "author": {
+    "name": "AxiomaBot"
+  }
+}

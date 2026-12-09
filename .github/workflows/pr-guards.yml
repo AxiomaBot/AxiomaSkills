@@ -3,7 +3,7 @@ name: PR guards (secrets & version bump)
 # Two checks that only make sense against a PR's own range of commits.
 #
 # secret-scan: this repo ships a gitleaks job to every project it scaffolds
-# (plugins/agentic-workflow/templates/pr-guards.yml) and runs the same one on
+# (plugins/project-manager/templates/pr-guards.yml) and runs the same one on
 # itself.
 #
 # version-bump: the plugin cache is keyed by `version`, so a change under

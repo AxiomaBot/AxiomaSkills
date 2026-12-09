@@ -16,9 +16,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = (
-    REPO / "plugins" / "agentic-workflow" / "skills" / "progress" / "scripts"
-) / "progress.py"
+SCRIPT = REPO / "plugins" / "project-manager" / "scripts" / "progress.py"
 FIXTURE = REPO / "fixture"
 FIXTURE_ARGS = ["--root", str(FIXTURE), "--issues", str(FIXTURE / "issues.json")]
 
@@ -299,7 +297,7 @@ def test_a_status_disagreement_is_shown_not_resolved(tmp_path: Path):
 
 def test_a_chunk_branch_one_merge_ahead_is_not_a_disagreement(tmp_path: Path):
     # The checkout ticks chunk 1 and says `built`; the issue reads `planned`
-    # until the merge closes the chunk's issue. `workflow check` accepts that.
+    # until the merge closes the chunk's issue. The layout check accepts that.
     row = json.loads(_row("a", "planned"))
     row["chunks"] = [{"number": 9, "id": "1", "state": "open", "candidate": False}]
     root = _project(tmp_path, json.dumps(row) + "\n")
@@ -348,6 +346,84 @@ def test_a_bad_argument_is_exit_2_and_writes_nothing(tmp_path: Path, args):
     out = tmp_path / "page.html"
     assert pg.main([*FIXTURE_ARGS, "--out", str(out), *args]) == 2
     assert not out.exists()
+
+
+def test_the_file_options_read_the_same_text_as_the_arguments(tmp_path: Path):
+    """Copied text goes through a file, never the command line: what the
+    file holds, shell syntax and all, renders exactly as the argument would,
+    trimmed the same way."""
+    text = 'Don\'t $(touch pwned) `id`; "quoted"\n'
+    (tmp_path / "headline.txt").write_text(text, encoding="utf-8")
+    (tmp_path / "summary.txt").write_text("a <b>summary</b>", encoding="utf-8")
+    (tmp_path / "note.txt").write_text("demo-search=waits on $HOME\n", encoding="utf-8")
+    by_file, by_arg = tmp_path / "file.html", tmp_path / "arg.html"
+    common = [*FIXTURE_ARGS, "--date", "2026-01-01"]
+    assert (
+        pg.main(
+            [
+                *common,
+                "--out",
+                str(by_file),
+                "--headline-file",
+                str(tmp_path / "headline.txt"),
+                "--summary-file",
+                str(tmp_path / "summary.txt"),
+                "--note-file",
+                str(tmp_path / "note.txt"),
+            ]
+        )
+        == 0
+    )
+    assert (
+        pg.main(
+            [
+                *common,
+                "--out",
+                str(by_arg),
+                "--headline",
+                text.strip(),
+                "--summary",
+                "a <b>summary</b>",
+                "--note",
+                "demo-search=waits on $HOME",
+            ]
+        )
+        == 0
+    )
+    assert by_file.read_text() == by_arg.read_text()
+    assert "$(touch pwned)" in by_file.read_text()
+
+
+@pytest.mark.parametrize("option", ["--headline-file", "--summary-file", "--note-file"])
+def test_a_value_file_that_cannot_be_read_is_exit_2(tmp_path: Path, option: str):
+    out = tmp_path / "page.html"
+    missing = str(tmp_path / "missing.txt")
+    assert pg.main([*FIXTURE_ARGS, "--out", str(out), option, missing]) == 2
+    assert not out.exists()
+
+
+def test_a_note_file_that_is_not_slug_equals_text_is_exit_2(tmp_path: Path):
+    (tmp_path / "note.txt").write_text("no equals sign", encoding="utf-8")
+    out = tmp_path / "page.html"
+    args = ["--out", str(out), "--note-file", str(tmp_path / "note.txt")]
+    assert pg.main([*FIXTURE_ARGS, *args]) == 2
+    assert not out.exists()
+
+
+def test_an_argument_and_its_file_are_not_both_taken(tmp_path: Path):
+    (tmp_path / "h.txt").write_text("h", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        pg.main(
+            [
+                *FIXTURE_ARGS,
+                "--out",
+                str(tmp_path / "page.html"),
+                "--headline",
+                "h",
+                "--headline-file",
+                str(tmp_path / "h.txt"),
+            ]
+        )
 
 
 def test_a_missing_roadmap_is_exit_2(tmp_path: Path):

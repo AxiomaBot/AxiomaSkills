@@ -44,14 +44,7 @@ CARD_NAME = "ROLE.md"
 def _capabilities() -> tuple[str, ...]:
     """The capability names, from the script that checks a project's table:
     one list, so a renamed capability is one edit."""
-    script = (
-        PLUGINS_DIR
-        / "agentic-workflow"
-        / "skills"
-        / "workflow"
-        / "scripts"
-        / "workflow_check.py"
-    )
+    script = PLUGINS_DIR / "project-manager" / "scripts" / "workflow_check.py"
     spec = importlib.util.spec_from_file_location("_roles_workflow_check", script)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

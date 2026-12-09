@@ -90,8 +90,8 @@ are in `${CLAUDE_PLUGIN_ROOT}/reference/brief.md` (sections 1 and 4).
   vacuously true of a chunk whose tasks were written as prose, so reading it
   as landed would let this feature build on something that never shipped —
   and this gate is the whole mechanism replacing stacked branches. Nothing
-  mechanical backs it up: `workflow check` requires chunk headings, not
-  boxes under them.
+  mechanical backs it up: the project manager's `check` requires chunk
+  headings, not boxes under them.
 
   **Say which of the two you hit**, because they need opposite responses. A
   chunk that has not landed is waiting: come back when it does. A chunk that

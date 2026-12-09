@@ -10,8 +10,9 @@ install reads, still serves the plugins below until then.
 
 | Plugin | What it is |
 |--------|-----------|
-| [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Six skills; planning a chunk, building it and fixing its reviews are the `programmer` plugin's, and the reviews are the `reviewer` plugin's. [Operator's manual](plugins/agentic-workflow/README.md) |
+| [`agentic-workflow`](plugins/agentic-workflow/) | What is left of the plugin the roles were split out of: one skill, `auto-chunk`, which runs one chunk of a managed project end to end, unattended, through the `programmer`, `reviewer` and `project-manager` roles. [Details](plugins/agentic-workflow/README.md) |
 | [`programmer`](plugins/programmer/) | A role that plans, builds and fixes one code change: a chunk of a managed project, or any task in any repo, given in words, as an issue or as a brief. Three skills, `/programmer:plan`, `/programmer:build` and `/programmer:fix`, and one agent that preloads them for when the role is delegated to; a delegated build ends at a tested commit and a report. Never reviews its own work. Reads a project's `AGENTS.md`, architecture doc and `docs/weak-spots.md` when present. [Details](plugins/programmer/README.md) |
+| [`project-manager`](plugins/project-manager/) | A role that keeps a managed project's structure: you supply product judgment and manual testing, the roles do the planning, coding, reviewing and bookkeeping. Six skills: `/project-manager:setup` and `/project-manager:check` for the layout, `roadmap` for the plan in GitHub issues, `handoff` for a chunk's bookkeeping, `progress` for a page of where the project stands, `retro` at a feature's close. One agent runs `progress`, `check` and `handoff` when the role is delegated to. [Operator's manual](plugins/project-manager/README.md) |
 | [`reviewer`](plugins/reviewer/) | A role that reviews a change for code quality and security with two fresh subagents that see only the diff — on any PR, posting both reports, or on a branch with no PR, returning them in the conversation. Either reviewer can run alone. One skill, `/reviewer:pr-review`, the two reviewer agents, and one agent that runs the skill when the role is delegated to. Reads a project's `AGENTS.md` review rules and `docs/weak-spots.md` when present. [Details](plugins/reviewer/README.md) |
 | [`writer`](plugins/writer/) | A role that writes, rewrites or summarises prose in a plain, peer-to-peer voice — evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, correspondence. One skill, `/writer:write`, and one agent that preloads it. Reads a project's `writing-style.md` as an override. [Details](plugins/writer/README.md) |
 
@@ -57,8 +58,8 @@ commit `extraKnownMarketplaces` and `enabledPlugins` in its own
 ## Developing a plugin
 
 ```bash
-claude --plugin-dir plugins/agentic-workflow                      # one
-claude --plugin-dir plugins/agentic-workflow --plugin-dir plugins/other   # two
+claude --plugin-dir plugins/project-manager                       # one
+claude --plugin-dir plugins/project-manager --plugin-dir plugins/other    # two
 ```
 
 `--plugin-dir` names a directory holding `.claude-plugin/plugin.json`. It is
@@ -147,7 +148,10 @@ A skill, an agent and a role card name a **capability** — `bulk`,
 `scoped`, `everyday`, `frontier` — and a reasoning effort, never a provider's
 model, so the same text runs on Claude Code and on GitHub Copilot. The one
 table that maps a capability to a model, with a column per provider, is
-[`plugins/agentic-workflow/reference/models.md`](plugins/agentic-workflow/reference/models.md).
+[`plugins/project-manager/reference/models.md`](plugins/project-manager/reference/models.md),
+the project manager's, since its `setup` and `check` own a project's
+`AGENTS.md` → Models; every other plugin whose skills read it ships a copy
+that `tests/test_bundled_copies.py` holds byte for byte equal to it.
 It also holds the task tiers (planning, coding, fix-review, quality review,
 security review) with their floors, recommendations and efforts. It ships as
 the default; a project that wants its own puts a `## Models` section in its
@@ -162,6 +166,38 @@ effort`), and `scripts/stamp_models.py` writes the two lines from the table.
 `tests/test_models.py` fails an agent whose lines disagree with the table, and
 any file under `plugins/`, `fixture/` or `templates/` that names a provider's
 model anywhere but in that table or on a stamped `model:` line.
+
+## Reporting a workflow finding
+
+A retro (the project manager's) measures one project and can only *propose*
+edits; it never touches a plugin. Anything you learn about a role's skills or
+agents comes back here as an issue, using the
+[Workflow finding](https://github.com/AxiomaBot/AxiomaSkills/issues/new?template=workflow-finding.yml)
+form: one finding per issue, labelled `workflow-finding`. The form asks for
+the same evidence a retro does — project, plugin version, PR and round,
+verbatim wording, the stage that should have caught it, the skill text that
+let it through, and optionally a proposed edit that names what it replaces.
+
+Filing is cheap; changing a skill is not. Triage uses the retro's own bar:
+
+- **Fix it** when the class recurred — across two projects, or two features
+  of one — and link the issues; when it cost multiple rounds; or when it is a
+  `security` class.
+- **Otherwise label it `one-off` and leave it open.** It is variance until it
+  repeats, and an open one-off is what a later finding links to. Close it as
+  *not planned* after 90 days with no linked repeat; reopen it if one turns up.
+- **Decline it** — close as *not planned* with a one-line reason — when it
+  works as intended, it is out of scope, the claim does not hold against the
+  skill text, or the cheapest fix costs more text than the problem does.
+
+A finding that matches an earlier one, open or closed, from another project or
+another feature is a recurrence, not a duplicate: link the two and fix. The
+same incident filed twice is a duplicate. Filers need do nothing more;
+maintainers triage with `/triage <issue>` in a clone of this repo, a skill that
+proposes and leaves the decision to them.
+
+The fix is a normal skill change, tested as [Developing a plugin](#developing-a-plugin)
+says, whose PR closes every finding it addresses.
 
 ## Layout
 
