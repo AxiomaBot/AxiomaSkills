@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the compact PR-review context that both reviewer subagents read.
 
-The `pr-review` skill (`skills/pr-review/SKILL.md`, in the `agentic-workflow`
+The `pr-review` skill (`skills/pr-review/SKILL.md`, in the `reviewer`
 plugin) runs this instead of assembling the diffs by prompt: the allocation
 below is the part that has to be exact.
 

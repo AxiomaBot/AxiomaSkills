@@ -2,8 +2,9 @@
 
 A Claude Code plugin that installs one opinionated way of building software
 with agents: **you supply product judgment and manual testing; agents do the
-planning, coding, reviewing and bookkeeping**, through ten skills that hand
-work to each other through files in your repository.
+planning, coding, reviewing and bookkeeping**, through nine skills that hand
+work to each other through files in your repository, and the `reviewer`
+plugin's `pr-review` for the reviews.
 
 This README is the **operator's manual**. It describes what *you* do at each
 step and which skill to invoke. It is deliberately project-agnostic: every
@@ -36,7 +37,7 @@ readability. When *you* type it, type the namespaced form:
 | `/plan <feature> <chunk>` | `/agentic-workflow:plan <feature> <chunk> [--auto]` |
 | `/build <feature> <chunk>` | `/agentic-workflow:build <feature> <chunk>` |
 | `/handoff <feature> <chunk>` | `/agentic-workflow:handoff <feature> <chunk>` |
-| `/pr-review` | `/agentic-workflow:pr-review [PR#] [--model <m>]` |
+| `/pr-review` | `/reviewer:pr-review [PR#] [--model <m>]` (the `reviewer` plugin's) |
 | `/fix-review` | `/agentic-workflow:fix-review` |
 | `/auto-chunk <feature> <chunk>` | `/agentic-workflow:auto-chunk <feature> <chunk>` |
 | `/retro <feature>` | `/agentic-workflow:retro <feature>` |
@@ -48,9 +49,9 @@ Two things that are *not* namespaced and are worth keeping apart:
   `${CLAUDE_PLUGIN_ROOT}/skills/<name>/scripts/<script>.py` —
   `${CLAUDE_PLUGIN_ROOT}` is the plugin's own directory, wherever Claude Code
   installed it. Never copy a script into your project; run it from there.
-- **The reviewer agents.** `agents/quality-reviewer.md` and
-  `agents/security-reviewer.md` are spawned by the `pr-review` skill, not
-  typed by you.
+- **The reviewer agents.** The `reviewer` plugin's `quality-reviewer` and
+  `security-reviewer` agents are spawned by its `pr-review` skill, not typed
+  by you.
 
 ---
 
@@ -164,9 +165,10 @@ smoke-testing it against the repo's `fixture/`.
 ```shell
 claude plugin marketplace add AxiomaBot/AxiomaSkills
 claude plugin install agentic-workflow@axioma-skills
+claude plugin install reviewer@axioma-skills
 ```
 
-Add `--scope user` to make it available in every repo on the machine; the
+The reviews are the `reviewer` plugin's, so install it too. Add `--scope user` to make it available in every repo on the machine; the
 default records it against the current project. Adding a marketplace enables
 nothing on its own — the install is always a separate step. A private
 repository works as a marketplace as long as the machine's git credentials can
@@ -190,6 +192,7 @@ repo carries this in `.claude/settings.json`:
   },
   "enabledPlugins": {
     "agentic-workflow@axioma-skills": true,
+    "reviewer@axioma-skills": true,
     "writer@axioma-skills": true
   }
 }
@@ -334,7 +337,6 @@ docs/
   weak-spots.md                # capped at 30; only the retro skill writes it
 .github/workflows/pr-guards.yml
 scripts/check_committed_permission_grants.py
-scripts/check_review_coverage.sh
 ```
 
 And, in the repository's issues: the labels, one feature issue per feature
@@ -475,7 +477,7 @@ You toggle auto-accept yourself before `build`.
 
 ---
 
-## The ten skills
+## The nine skills
 
 Tiers are floors, not pins: a skill runs on your session's model as long as it
 is at or above its tier's floor, stops rather than run below it, and never
@@ -488,7 +490,6 @@ switches your session down.
 | `plan <feature> <chunk> [--auto]` | planning | Plan one chunk — resolve every question, derive its invariants, write the build contract. Refuses until every `depends-on` chunk is on `main`, marks a chunk that has outgrown the size rule `[?]` for `roadmap refine`, verifies every claim it makes about existing code, and picks the build model | `docs/features/<slug>/chunks/<n>-<slug>.md` |
 | `build <feature> <chunk>` | coding, raised to the chunk's `Build model:` | Build one planned chunk unattended — implement its chunk file with tests, self-review, verify, hand off, open the PR and review it. Refuses on a `[?]` marker or a session below the chunk's model | code, tests, a deferred issue for each out-of-scope find |
 | `handoff <feature> <chunk>` | coding | Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file. Never the checkpoint boxes, never `done` | `manual_tests.md`, `feature.md` |
-| `pr-review [PR#] [--model <m>]` | coding (spawns the review tiers) | Run both PR reviews (code quality + security) as fresh, diff-only subagents on the PR head, post their reports, and report the verdicts. Run after opening a PR and after **every** push | PR comments only |
 | `fix-review` | fix-review | Address both PR reviews — self-fetches the quality report and the security verdict for the current head — fix every blocking issue with a sibling sweep, and file or escalate every security-relevant finding even on an otherwise-clean head. Disagrees only with file-and-line evidence | code, tests, deferred issues |
 | `auto-chunk <feature> <chunk>` | coding (spawns the rest) | Run one chunk end to end unattended — plan → build → handoff → PR → review loop → squash-merge. You only initialize and manual-test | everything above |
 | `retro <feature>` | planning | Feature close — measure how a completed feature actually went, default to "no change", propose at most three workflow edits, each naming what it replaces. **The only writer of `docs/weak-spots.md`** | `docs/retros/<slug>.md`, `docs/weak-spots.md` |
@@ -498,49 +499,20 @@ Harness skills the workflow leans on but does not ship: a code-review skill
 for the pre-PR self-review, and your project's own end-to-end verify skill if
 it has one (`build` uses it when present and says so when it is not).
 
-### The two reviewer agents
+### The reviews
 
-`pr-review` never reviews in its own voice — it holds the author's context, so
-its own reading is not independent. Instead it:
+The reviews are the [`reviewer`](../reviewer/README.md) plugin's, which this
+workflow runs as `/reviewer:pr-review`: two fresh, diff-only subagents,
+`quality-reviewer` and `security-reviewer`, that see no chunk file and no
+statement of intent, and whose reports are posted on the PR with
+`Reviewed head: <sha>` and `Reviewed by: <model>` under the H1. Install it
+next to this plugin. Its README covers what the reviewers see, generated
+output declared in `.gitattributes`, and the models they run on.
 
-1. builds a compact diff context with
-   `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`
-   (`changed-files.txt` + `pr.diff`, budgeted per variant, with process
-   artifacts such as chunk files listed but withheld from the diff, and
-   declared generated output handled as below);
-2. spawns `quality-reviewer` and `security-reviewer` **in parallel, in one
-   message**, each with only its variant's file paths and the PR number — no
-   summary of intent, no plan excerpts, no defence of decisions;
-3. posts each report verbatim as its own PR comment, with
-   `Reviewed head: <sha>` and `Reviewed by: <model>` inserted under the H1.
-
-**Generated output your project commits** (regenerated data, reports, plots)
-is declared once in `.gitattributes`, the way GitHub already collapses it in
-a PR: `out/** linguist-generated`. The context reads it from the committed
-`.gitattributes` files at the PR head (any rule in a clone's own
-`info/attributes` switches it off). The quality reviewer gets those files
-listed but not diffed, unless one arrived there by rename or copy; the
-security reviewer gets them diffed like any other file. A `.gitattributes`
-file is never withheld as generated; ordinary budget rules apply to it.
-Whether that output is right is the job of a deterministic check (rebuild
-and compare, a validator) or the manual checkpoint, not of the code
-reviewers.
-
-Both agents read these, and nothing else: the diff context, `AGENTS.md` →
-Domain rules for code review and Release model, and `docs/weak-spots.md`.
 Their report headers — `# Code quality review` and `# Security review
 verdict` — are a machine contract read by `fix-review`, by `retro`, and by the
-`review-coverage` job in `pr-guards.yml`. Change a header and you sweep all
+reviewer's review-coverage template. Change a header and you sweep all
 three.
-
-Each agent file carries a `model:` and an `effort:`, written from the
-shipped table at release for harnesses that read only the file. Passing the
-model is still `pr-review`'s job, from the table in effect; if it cannot set
-the model explicitly, it spawns on the file's model only when that is the one
-the table asks for, and otherwise reports that instead of spawning. A
-security review that quietly ran below its floor is the failure that rule
-exists to prevent. When the recommended model is not available, the
-fallback is named on the `Reviewed by:` line.
 
 ---
 
@@ -602,9 +574,8 @@ your project is ever regenerated from here.
 | `templates/feature.md` | `docs/features/<slug>/feature.md` | Written by `roadmap detail` per feature, not by `init` itself |
 | `templates/chunk.md` | `docs/features/<slug>/chunks/<n>-<slug>.md` | Written by `plan` per chunk |
 | `templates/agents-sections.md` | appended to `AGENTS.md` | The three `##` headings read *by name* by the skills and both reviewer agents: Domain rules for code review, Release model, Weak spots. Most of the content is yours and grows over time, except `## Weak spots` in full and `## Release model`'s three floor bullets, which are fixed by the method — `tests/test_bundled_copies.py` pins `fixture/AGENTS.md`'s copy of those to this template |
-| `templates/pr-guards.yml` | `.github/workflows/pr-guards.yml` | All three jobs, not just one: a gitleaks secret scan on the PR's own commits, the committed-permission-grant guard, and review coverage |
+| `templates/pr-guards.yml` | `.github/workflows/pr-guards.yml` | Both jobs, not just one: a gitleaks secret scan on the PR's own commits, and the committed-permission-grant guard. Review coverage, the check that each head has both reviews posted, is the `reviewer` plugin's template: adopt it as its README says |
 | `templates/check_committed_permission_grants.py` | `scripts/` (run as `python3`) | Fails a PR whose tree contains **any** permission grant, in any tracked `.claude/settings*.json` at any depth: `allow`, `additionalDirectories`, a `defaultMode` other than `default`/`plan`, `enableAllProjectMcpServers`, or `enabledMcpjsonServers`. No base comparison — a grant that predates the workflow fails too, so there is nothing to grandfather in. Fails closed on a file it cannot read or parse. Stdlib-only, no `jq` |
-| `templates/check_review_coverage.sh` | `scripts/` (executable) | Fails a PR whose head has not had both review reports posted |
 
 `init` also writes, with no template: `AGENTS.md` → `## Commands` (your
 project's own lint, format and test commands), an `@AGENTS.md` line in
@@ -614,7 +585,7 @@ because git carries files, not directories. `reference/issues.md` and
 plugin, as the contract for the plan's issues and the model table in effect.
 `reference/brief.md` is the task-brief contract for the split into roles.
 
-`pr-guards.yml` and its two scripts are **committed to your project and never
+`pr-guards.yml` and its script are **committed to your project and never
 regenerated from the plugin**: GitHub Actions runs against your checkout, not
 this one, and that deterministic floor is what sits under everything the
 agents do.
@@ -684,10 +655,10 @@ Who picks, and where it is recorded:
 - **The session picks the planning model.** Running `plan` or `roadmap` on a
   stronger model needs no flag; the floor check only refuses a session that is
   too low.
-- **`pr-review --model <m>`** raises both reviewers for that run, if `<m>` is
-  at or above each floor. A chunk file may request it with a
+- **`/reviewer:pr-review --model <m>`** raises both reviewers for that run,
+  if `<m>` is at or above each floor. A chunk file may request it with a
   `Review model: <capability> — <why>` line, and `auto-chunk` passes it
-  through.
+  through; the reviewer never reads the chunk file itself.
 - **Effort travels with the model.** Every agent `auto-chunk` and
   `pr-review` spawn — planner, builder, fixer, both reviewers — gets its
   tier's *Effort* along with its model. An attended skill runs at whatever
@@ -761,7 +732,7 @@ Do not re-run `workflow init` for it.
   proposals are capped at three and each has to name what it replaces, so
   approving one is a small PR of its own.
 - **A PR head has no review yet, or a new push needs one:**
-  `/agentic-workflow:pr-review` — then `/agentic-workflow:fix-review` if
+  `/reviewer:pr-review` — then `/agentic-workflow:fix-review` if
   either review blocks, **or flags anything security-relevant, or leaves a
   "needs broader manual review" item**, even when nothing blocks. That last
   case is the whole drain: skip it and the finding lives only in the PR thread.

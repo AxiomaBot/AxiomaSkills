@@ -123,8 +123,8 @@ The rolling-wave step — run when a feature is about to start, not before.
 4. **Cut chunks**: one coherent slice each (one feature slice, one
    migration, *or* one script sweep — not all three), sized so the PR diff
    gets one complete review. **The size rule:** the expected diff fits well
-   inside the quality reviewer's context cap (`total_cap` in
-   `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py`) —
+   inside the quality reviewer's context cap (`total_cap` in the `reviewer`
+   plugin's `review_context.py`) —
    as a rough guide, about 3,000 added lines of code and tests; paths marked
    `linguist-generated` do not count, since the quality review does not read
    them. A chunk that would crowd it is cut where its tasks fall into groups
@@ -228,8 +228,8 @@ paragraph.
    you recorded, which interim invariants are live and where each expires,
    which checkpoints they are building on top of.
 3. Land the file changes as their own small PR — a plan bug is the cheapest
-   bug this project fixes, and the `pr-review` skill reviews plan-only PRs
-   like any other. A run that changed only issues has no PR.
+   bug this project fixes, and the `reviewer:pr-review` skill reviews
+   plan-only PRs like any other. A run that changed only issues has no PR.
    Note what the reviewers see: `roadmap.md` and `feature.md` are fully in
    the diff, a chunk file's content is withheld as a process artifact
    (`review_context.py` → `OMIT_PATTERNS`), and an issue is in no diff at

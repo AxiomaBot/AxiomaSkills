@@ -30,8 +30,8 @@ repo's manifest and CI file, and says which it used.
 ## Domain rules for code review
 
 The rules below are what the PR reviewer agents enforce when reviewing PRs
-(`agents/quality-reviewer.md` and `agents/security-reviewer.md` read this
-section by name).
+(the `reviewer` plugin's `quality-reviewer` and `security-reviewer` agents
+read this section by name).
 
 - No widget is read or written unless `widgets.store_enabled()` is true, and
   no widget reaches a demo caller unless `widgets.demo_enabled()` is true as

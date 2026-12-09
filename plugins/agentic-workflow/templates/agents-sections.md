@@ -7,8 +7,8 @@ time — nothing here is copied from another project.
 ## Domain rules for code review
 
 The rules below are what the PR reviewer agents enforce when reviewing PRs
-(`agents/quality-reviewer.md` and `agents/security-reviewer.md` read this
-section by name). State the business rules and authorisation model the code
+(the `reviewer` plugin's `quality-reviewer` and `security-reviewer` agents
+read this section by name). State the business rules and authorisation model the code
 must hold to — the game rules, not implementation notes.
 
 - <rule>

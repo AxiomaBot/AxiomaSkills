@@ -11,6 +11,12 @@
       "source": "./plugins/agentic-workflow"
     },
     {
+      "name": "reviewer",
+      "description": "A role that reviews a change for code quality and security with two fresh subagents that see only the diff. Works on any PR, posting both reports on it, or on a branch with no PR, returning them in the conversation; either reviewer can run alone. Run it with /reviewer:pr-review or delegate to the reviewer agent. Reads a project's AGENTS.md review rules and docs/weak-spots.md when present.",
+      "source": "./plugins/reviewer",
+      "category": "role"
+    },
+    {
       "name": "writer",
       "description": "A role that writes, rewrites or summarises prose in a plain, honest, peer-to-peer voice - for evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, and correspondence. Run it with /writer:write or delegate to the writer agent. Reads a project's writing-style.md as an authoritative overlay on its built-in method.",
       "source": "./plugins/writer",

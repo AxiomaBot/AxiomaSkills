@@ -47,7 +47,8 @@ behind a green `review-coverage`, which only proves a comment exists.
 3. **Anchor on the SHA, not the timestamp.** Each comment's `Reviewed head:`
    line must equal the current head exactly — a comment reviewing an older
    head can post after a newer push and look current. If either review is
-   missing for this head, stop and say so: run the `pr-review` skill first. A
+   missing for this head, stop and say so: run the `reviewer:pr-review` skill
+   first. A
    pasted report is exempt from the SHA check only if you can see it is for
    this head; if you can't tell, treat it as missing.
 

@@ -170,5 +170,5 @@ is the thing this layout removes.
 | `build` | A deferred issue for what it finds out of scope; `Closes #<n>` lines in the pull request body |
 | `handoff` | Nothing, except reopening a signed-off feature that takes new work |
 | `fix-review` | A deferred issue for a security-relevant finding it does not fix |
-| `retro`, `progress`, `pr-review`, the reviewer agents | Nothing |
+| `retro`, `progress`, and the `reviewer` plugin's `pr-review` and its agents | Nothing |
 | The human | Closing a feature at sign-off, and anything on the board |

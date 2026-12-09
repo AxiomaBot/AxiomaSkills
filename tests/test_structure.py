@@ -1,7 +1,7 @@
 """Structure checks on what the plugins ship: the skill and agent files.
 
 The skills and agents are the product, and they name each other in prose: "run
-the `plan` skill", `/agentic-workflow:pr-review`, "Spawn `quality-reviewer`",
+the `plan` skill", `/reviewer:pr-review`, "Spawn `quality-reviewer`",
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`. A broken name is silent at
 runtime: the model looks for the skill, finds none, and improvises. So every
 such name is checked here, and a rename that misses one of them fails by name.
@@ -318,7 +318,7 @@ def test_every_file_named_under_the_plugin_root_exists(path: Path):
 def test_the_plugin_path_scan_finds_the_paths_it_should():
     """The scan has to see the forms the files actually use, or the test
     above passes on nothing."""
-    pr_review = PLUGINS / "agentic-workflow" / "skills" / "pr-review" / "SKILL.md"
+    pr_review = PLUGINS / "reviewer" / "skills" / "pr-review" / "SKILL.md"
     assert "skills/pr-review/scripts/review_context.py" in _plugin_paths_named(
         pr_review
     )
@@ -629,8 +629,8 @@ def test_a_missing_name_is_caught(text: str):
         "the project's `verify` skill, or `/verify`",
         "an `agentic-workflow` skill",
         "pass a subagent_type of writer",
-        "subagent_type: agentic-workflow:quality-reviewer",
-        "Spawn `writer:writer` and `agentic-workflow:security-reviewer`",
+        "subagent_type: reviewer:quality-reviewer",
+        "Spawn `writer:writer` and `reviewer:security-reviewer`",
         "the `agentic-workflow:plan` skill",
     ],
 )
@@ -735,14 +735,15 @@ def test_anchors_follow_githubs_rules():
 # --- 5. the report headers -----------------------------------------------------
 
 AW = PLUGINS / "agentic-workflow"
-QUALITY_AGENT = AW / "agents" / "quality-reviewer.md"
-SECURITY_AGENT = AW / "agents" / "security-reviewer.md"
-PR_REVIEW = AW / "skills" / "pr-review" / "SKILL.md"
+REVIEWER = PLUGINS / "reviewer"
+QUALITY_AGENT = REVIEWER / "agents" / "quality-reviewer.md"
+SECURITY_AGENT = REVIEWER / "agents" / "security-reviewer.md"
+PR_REVIEW = REVIEWER / "skills" / "pr-review" / "SKILL.md"
 FIX_REVIEW = AW / "skills" / "fix-review" / "SKILL.md"
 RETRO = AW / "skills" / "retro" / "SKILL.md"
 AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
 BUILD = AW / "skills" / "build" / "SKILL.md"
-COVERAGE = AW / "templates" / "check_review_coverage.sh"
+COVERAGE = REVIEWER / "templates" / "check_review_coverage.sh"
 
 # The machine contract between the reviewers and what reads their reports
 # (pr-review/SKILL.md, "Post the reports"): each line, who writes it, and who

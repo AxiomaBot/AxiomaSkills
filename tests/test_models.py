@@ -10,9 +10,9 @@ So this file asserts three things:
 
 * every agent file's `model:` and `effort:` are what the stamp would write;
 * no shipped file, no fixture file and no repo template names a model the
-  Providers table maps to, except in that table and on a stamped `model:`
-  line. The names are read from the table, so a model added to it is
-  enforced from then on with no edit here;
+  Providers table maps to, except in that table, a role's byte-for-byte copy
+  of it, and on a stamped `model:` line. The names are read from the table,
+  so a model added to it is enforced from then on with no edit here;
 * the stamp itself resolves a declaration the way its docstring says.
 
 Deterministic, no model: the files are read as text.
@@ -120,10 +120,14 @@ def test_no_file_names_a_provider_model_outside_the_table():
         r"\b(" + "|".join(map(re.escape, sorted(_provider_models()))) + r")\b",
         re.IGNORECASE,
     )
+    # The table's source, and a role's own copy of it, which
+    # tests/test_bundled_copies.py holds byte for byte equal to the source.
+    source = sm.MODELS.read_bytes()
     strays = []
     for path in _scanned_files():
         text = path.read_text(encoding="utf-8")
-        allowed = _providers_table_lines(text) if path == sm.MODELS else set()
+        is_table = path.read_bytes() == source
+        allowed = _providers_table_lines(text) if is_table else set()
         if path.parent.name == "agents":
             model_line = _frontmatter_model_line(text)
             if model_line is not None:
@@ -140,8 +144,8 @@ def test_no_file_names_a_provider_model_outside_the_table():
 def test_the_scan_covers_the_files_that_matter():
     """A scan that silently skipped skills or agents would prove nothing."""
     scanned = {str(p.relative_to(REPO)) for p in _scanned_files()}
-    assert "plugins/agentic-workflow/skills/pr-review/SKILL.md" in scanned
-    assert "plugins/agentic-workflow/agents/security-reviewer.md" in scanned
+    assert "plugins/reviewer/skills/pr-review/SKILL.md" in scanned
+    assert "plugins/reviewer/agents/security-reviewer.md" in scanned
     assert "plugins/writer/agents/writer.md" in scanned
     assert "templates/role-card.md" in scanned
     assert "fixture/AGENTS.md" in scanned

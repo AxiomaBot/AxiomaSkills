@@ -20,7 +20,7 @@ import pytest
 SCRIPT = (
     Path(__file__).resolve().parents[1]
     / "plugins"
-    / "agentic-workflow"
+    / "reviewer"
     / "skills"
     / "pr-review"
     / "scripts"
