@@ -17,7 +17,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = (
-    REPO / "plugins" / "agentic-workflow" / "skills" / "progress" / "scripts"
+    REPO / "plugins" / "project-manager" / "skills" / "progress" / "scripts"
 ) / "progress.py"
 FIXTURE = REPO / "fixture"
 FIXTURE_ARGS = ["--root", str(FIXTURE), "--issues", str(FIXTURE / "issues.json")]
@@ -299,7 +299,7 @@ def test_a_status_disagreement_is_shown_not_resolved(tmp_path: Path):
 
 def test_a_chunk_branch_one_merge_ahead_is_not_a_disagreement(tmp_path: Path):
     # The checkout ticks chunk 1 and says `built`; the issue reads `planned`
-    # until the merge closes the chunk's issue. `workflow check` accepts that.
+    # until the merge closes the chunk's issue. The layout check accepts that.
     row = json.loads(_row("a", "planned"))
     row["chunks"] = [{"number": 9, "id": "1", "state": "open", "candidate": False}]
     root = _project(tmp_path, json.dumps(row) + "\n")

@@ -370,7 +370,7 @@ SPAWN_RE = re.compile(rf"\b[Ss]pawns?\s+({_NAME_LIST})")
 SUBAGENT_TYPE_RE = re.compile(
     r"subagent_type\s*[:=]\s*[`\"']?([a-z0-9-]+(?::[a-z0-9-]+)?)"
 )
-# `/agentic-workflow:plan`. Outside backticks and code blocks a `/x:y` may be a
+# `/programmer:plan`. Outside backticks and code blocks a `/x:y` may be a
 # path (`/repo:docs`), so there an unknown x is let pass; inside, it is a
 # command, and an unknown plugin fails.
 QUALIFIED_RE = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)\b")
@@ -744,12 +744,13 @@ def test_anchors_follow_githubs_rules():
 # --- 5. the report headers -----------------------------------------------------
 
 AW = PLUGINS / "agentic-workflow"
+PM = PLUGINS / "project-manager"
 REVIEWER = PLUGINS / "reviewer"
 QUALITY_AGENT = REVIEWER / "agents" / "quality-reviewer.md"
 SECURITY_AGENT = REVIEWER / "agents" / "security-reviewer.md"
 PR_REVIEW = REVIEWER / "skills" / "pr-review" / "SKILL.md"
 FIX = PLUGINS / "programmer" / "skills" / "fix" / "SKILL.md"
-RETRO = AW / "skills" / "retro" / "SKILL.md"
+RETRO = PM / "skills" / "retro" / "SKILL.md"
 AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
 COVERAGE = REVIEWER / "templates" / "check_review_coverage.sh"
 

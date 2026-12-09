@@ -9,7 +9,7 @@ file; it never edits the project.
 What it reads:
 
 * ``roadmap.md`` -- the H1, for the project name.
-* The feature issues, through the ``workflow`` skill's ``plan_issues.py``:
+* The feature issues, through this plugin's ``scripts/plan_issues.py``:
   each feature's status, the first line of its body, what it shipped as, its
   "blocked by" links and its chunk issues.
 * ``docs/features/<slug>/feature.md`` for every feature with a folder: the
@@ -35,10 +35,10 @@ dependency is a chip only, because a line that skipped a wave would pass
 behind the cards between and read as an edge it is not. What a feature waits
 on from Shipped is met by definition and shown only as a chip. A cycle cannot
 hang the layout: a feature met again while its own wave is being worked out
-counts as wave 1 (``workflow check`` reports the cycle itself).
+counts as wave 1 (the ``check`` skill reports the cycle itself).
 
-The section and frontmatter parsers are the ``workflow`` skill's own, loaded
-from ``workflow_check.py`` by path, so anything the layout check accepts is
+The section and frontmatter parsers are the layout check's own, loaded from
+``scripts/workflow_check.py`` by path, so anything the layout check accepts is
 read the same way here.
 
 The headline, summary and per-feature notes come from the caller. Everything
@@ -70,9 +70,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-CHECK_SCRIPT = (
-    Path(__file__).resolve().parents[2] / "workflow" / "scripts" / "workflow_check.py"
-)
+CHECK_SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "workflow_check.py"
 
 
 def _load_workflow_check():
@@ -442,7 +440,7 @@ def _card(feature: Feature, position: int, focus: bool, target: bool) -> str:
         classes.append("target")
     done = feature.kind == "done"
     mismatch = ""
-    # The same allowance `workflow check` makes: on a chunk's own branch the
+    # The same allowance the layout check makes: on a chunk's own branch the
     # file is one merge ahead of the issue.
     agreed = (feature.kind, feature.landing_status)
     if feature.folder_status and feature.folder_status not in agreed:

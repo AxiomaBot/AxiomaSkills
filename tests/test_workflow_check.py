@@ -1,4 +1,4 @@
-"""Tests for the layout check behind the `workflow` skill's `check` mode.
+"""Tests for the layout check behind the project manager's `check` skill.
 
 Each test builds the smallest project that passes, breaks exactly one rule,
 and asserts the one finding that names it. The passing fixture is the
@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugins" / "agentic-workflow"
-SCRIPT = PLUGIN / "skills" / "workflow" / "scripts" / "workflow_check.py"
+PLUGIN = REPO / "plugins" / "project-manager"
+SCRIPT = PLUGIN / "scripts" / "workflow_check.py"
 FIXTURE = REPO / "fixture"
 
 
@@ -206,6 +206,49 @@ def test_cli_exit_status(project: Path, capsys):
     (project / "roadmap.md").unlink()
     assert wc.main(args) == 1
     assert "roadmap.md: missing" in capsys.readouterr().out
+
+
+# --- the review-coverage note --------------------------------------------------
+
+
+def _notes(root: Path) -> list[str]:
+    return wc.run(root, plan=_plan(root)).notes
+
+
+def test_no_review_coverage_job_is_a_note_and_never_a_failure(project: Path, capsys):
+    """The job is the reviewer's template, which a project may not have
+    adopted: its absence is said, with what to copy, and passes."""
+    assert _notes(project) == [f".github/workflows: note: {wc.REVIEW_COVERAGE_NOTE}"]
+    assert "templates/review-coverage.yml" in wc.REVIEW_COVERAGE_NOTE
+    args = ["--root", str(project), "--issues", str(project / "issues.json")]
+    assert wc.main(args) == 0
+    out = capsys.readouterr().out
+    assert "nothing marks a head that nobody reviewed" in out
+    assert out.rstrip().endswith("layout check: OK, 1 note(s)")
+
+
+@pytest.mark.parametrize("name", ["review-coverage.yml", "pr-guards.yaml"])
+def test_a_review_coverage_job_in_any_workflow_silences_the_note(
+    project: Path, name: str
+):
+    """The reviewer's own file, or the job an older pr-guards.yml carried."""
+    _write(
+        project,
+        f".github/workflows/{name}",
+        "on: pull_request\njobs:\n  review-coverage:\n    runs-on: ubuntu-latest\n",
+    )
+    assert _notes(project) == []
+
+
+def test_a_workflow_that_only_mentions_review_coverage_does_not_count(
+    project: Path,
+):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "# see review-coverage: later\njobs:\n  test:\n    runs-on: x\n",
+    )
+    assert len(_notes(project)) == 1
 
 
 # --- layout and sections -------------------------------------------------------

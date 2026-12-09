@@ -1,5 +1,5 @@
 ---
-description: Pre-PR bookkeeping for a built chunk — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file
+description: Bookkeeping for a built chunk, before its PR is reviewed — fold its manual test steps into the feature's checklist, tick its boxes, set the feature status in its file. Only for a chunk of a managed project
 argument-hint: <feature> <chunk>
 ---
 
@@ -10,15 +10,26 @@ switch the session down. The floor, and the model each capability maps to
 on this harness, are in `AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
-Runs once per chunk, after the build and **before the PR opens**, so the
-bookkeeping is in the same diff the reviewers see and reaches `main` with the
-merge. It writes exactly two files: `docs/features/<feature>/manual_tests.md`
+Runs once per chunk, after the build and **before the PR is reviewed**, so
+the bookkeeping is in the same diff the reviewers see and reaches `main` with
+the merge. A team runs it before it opens the PR. After an attended
+`programmer:build` the chunk's PR is already open, as a draft so that it
+cannot merge before this has run: this runs on that branch, before the PR is
+marked ready. It reads the chunk file and the diff, never the programmer's
+report, so a chunk a person built is handed off the same way.
+
+It writes exactly two files: `docs/features/<feature>/manual_tests.md`
 and `docs/features/<feature>/feature.md` (task boxes and `status` only, never
 prose or scope). It writes no issue: the feature issue reads `building` and
 `built` from its closed chunk issues, so it moves when the PR merges
 (`${CLAUDE_PLUGIN_ROOT}/reference/issues.md`). The one exception is step 4's
-backwards move. No code, nothing else. There is no non-chunk mode: a PR with no
-chunk has nothing to hand off.
+backwards move. No code, nothing else.
+
+**Only for a chunk**: `<feature> <chunk>`, a `### <n> — <name>` heading under
+the feature file's `## Chunks`. Asked to hand off anything else, say that this
+skill runs only for a chunk of a managed project, and stop: a task that is
+not a chunk has no checklist, boxes or status to keep, and its own report and
+PR description carry its manual test steps.
 
 ## Steps
 
@@ -64,18 +75,18 @@ chunk has nothing to hand off.
    human's, at sign-off. Write nothing to the feature issue and leave the
    chunk's own issue alone: the merge closes the chunk's issue, and the
    feature issue reads its status from that, at the moment the file reaches
-   `main`. Until then `workflow check` on this branch accepts the file being
-   that one merge ahead.
+   `main`. Until then the `check` skill on this branch accepts the file
+   being that one merge ahead.
    **The one way a status moves backwards:** new unchecked items landing in a
    feature the human already signed off. `done` → `built` in the file, and
    reopen the closed feature issue now, before the merge:
-   `python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py status <feature> planned`.
+   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/plan_issues.py status <feature> planned`.
    It then reads its status from its chunk issues like any open feature, so
    this chunk needs its own chunk issue under the feature first, the one
    the PR closes. `roadmap refine` creates it when it adds the chunk. If
    there is none, do not reopen: stop and report it, because a reopened
    feature with no open chunk issue reads `planned` while its file says
-   `built`, and `workflow check` cannot tell which is right.
+   `built`, and `check` cannot tell which is right.
    This is the only write this skill makes to an issue, and it is early on
    purpose: a signed-off feature carrying untested work should stop reading
    `done` as soon as that is known. If the PR is abandoned, closing the
@@ -110,7 +121,9 @@ chunk has nothing to hand off.
    which boxes were ticked and which deliberately not; the status transition
    if any; what step 5 found, when it ran. Remind the reader that the
    checklist is run session by session when the checkpoint is reached — not
-   now — and that marking the feature `done` is theirs.
+   now — and that marking the feature `done` is theirs. On a draft PR, end
+   with the next step: commit these two files, push, mark the PR ready, then
+   run the reviewer.
 
 ## Template
 

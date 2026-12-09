@@ -3,9 +3,9 @@
 ## Project context
 
 `demo-shop` is a fixture: a one-module toy that lists widgets behind a
-server-side gate. It exists so that a change to an `agentic-workflow` skill
-can be run against a project that satisfies the layout, without touching
-anything real. Treat every rule below as illustrative — a real project writes
+server-side gate. It exists so that a change to a role's skill can be run
+against a project that satisfies the layout, without touching anything
+real. Treat every rule below as illustrative — a real project writes
 its own.
 
 ## Commands
@@ -64,5 +64,6 @@ read this section by name).
 ## Weak spots
 
 The repo-specific classes of mistake that have recurred here live in
-`docs/weak-spots.md`, written **only** by the `retro` skill. Both reviewer
-agents and the `build` skill's self-review read it from there.
+`docs/weak-spots.md`, written **only** by the `project-manager:retro` skill.
+Both reviewer agents and the `programmer:build` skill's self-review read it
+from there.

@@ -143,7 +143,7 @@ Scoped to markdown deliberately: a script or config that ever lands under one
 of these paths stays fully in the diff like any other changed file.
 
 **The last two patterns are legacy and match nothing this plugin creates.** No
-skill writes to either path and ``workflow init`` scaffolds neither, so a
+skill writes to either path and the project manager's ``setup`` scaffolds neither, so a
 project set up from this plugin will never hit them. They are the pre-extraction
 layout of the project this workflow came out of: ``docs/plan.md`` was the single
 chunk file before per-feature folders, and ``docs/audits/`` held auditors' prose

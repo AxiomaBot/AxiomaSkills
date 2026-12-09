@@ -102,14 +102,14 @@ agent declares the coding tier (`<!-- tier: coding -->`); its `model:` and
 ## Its own copies
 
 A skill reads only its own plugin, so the role ships copies of the files it
-shares with the `agentic-workflow` plugin, and this repo's
-`tests/test_bundled_copies.py` holds each to its source:
+shares with the `project-manager` plugin, and this repo's
+`tests/test_bundled_copies.py` holds each to its source, byte for byte:
 
-| File | Source | Held |
-|------|--------|------|
-| `reference/models.md` | `agentic-workflow`'s | Byte for byte |
-| `reference/issues.md` | `agentic-workflow`'s | Byte for byte, but for the path of the script on its `P=` line |
-| `scripts/plan_issues.py` | `agentic-workflow`'s, which its `workflow` skill ships | Byte for byte |
+| File | Source |
+|------|--------|
+| `reference/models.md` | `project-manager`'s, the models table's one source |
+| `reference/issues.md` | `project-manager`'s |
+| `scripts/plan_issues.py` | `project-manager`'s, at the same path |
 
 They let a chunk be built where the project manager is not installed: the
 programmer reads the feature file and the issues itself, and files a

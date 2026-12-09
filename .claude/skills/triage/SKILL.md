@@ -51,8 +51,7 @@ filed twice is a duplicate.
 
 ## 4. Apply the bar
 
-The same bar as "Reporting a workflow finding" in
-`plugins/agentic-workflow/README.md`:
+The same bar as "Reporting a workflow finding" in this repo's `README.md`:
 
 - **Fix** — the class recurred (two projects, or two features of one), it
   cost multiple review rounds, or it is a `security` class. Name which.
@@ -92,8 +91,10 @@ In chat, in this order:
 3. **Related** — matches from step 3, or "none".
 4. **Edit table** (fix only) — `# | Edit | Call | Why`, one row per proposed
    edit.
-5. **Next step** — for a fix, the skill change and its version bump per
-   "Changing a skill"; the PR closes the issue and its closing comment
+5. **Next step** — for a fix, the skill change, named by its role's
+   plugin and skill or agent (`programmer:build`, `reviewer:security-reviewer`,
+   `project-manager:roadmap`, …), and its version bump per "Releasing" in
+   this repo's `README.md`; the PR closes the issue and its closing comment
    explains anything dropped or narrowed. For one-off or decline, the
    comment you would post.
 

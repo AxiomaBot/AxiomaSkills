@@ -1,7 +1,7 @@
 """Tests for the committed-permission-grant guard.
 
 The guard is the deterministic floor under a diff-only security review, and
-`workflow init` ships a copy of it into every project this plugin scaffolds --
+the project manager's `setup` ships a copy of it into every project it scaffolds --
 so a hole here is a hole in every consumer at once, and silently.
 
 It is an ABSOLUTE check: it reads the repository's own tree and fails if a

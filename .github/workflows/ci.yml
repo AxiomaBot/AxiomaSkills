@@ -1,7 +1,8 @@
 name: CI
 
-# The bundled scripts are what the `workflow`, `pr-review` and `progress` skills
-# actually execute inside every consuming project, so they are the one part of
+# The bundled scripts are what the project manager's `check`, `progress` and
+# `handoff` skills and the reviewer's `pr-review` actually execute inside every
+# consuming project, so they are the one part of
 # this repo that can break someone else's build silently. They are stdlib-only;
 # the tools that check them are pinned in requirements-ci.txt.
 #
@@ -69,10 +70,10 @@ jobs:
       - run: shellcheck --version && shellcheck plugins/reviewer/templates/check_review_coverage.sh
 
       # Includes the workflow templates a consuming project copies into its
-      # own .github/workflows/: pr-guards from `workflow init`, and the
-      # reviewer's review-coverage. actionlint runs shellcheck on each `run:`
+      # own .github/workflows/: pr-guards from the project manager's `setup`,
+      # and the reviewer's review-coverage. actionlint runs shellcheck on each `run:`
       # block as well.
-      - run: actionlint .github/workflows/*.yml plugins/agentic-workflow/templates/pr-guards.yml plugins/reviewer/templates/review-coverage.yml
+      - run: actionlint .github/workflows/*.yml plugins/project-manager/templates/pr-guards.yml plugins/reviewer/templates/review-coverage.yml
 
   validate-plugins:
     name: Plugin validate

@@ -63,8 +63,8 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
    stop after Verify and the commit — the orchestrator owns the rest.*
    Tests that cannot pass, or a task blocked outside the plan →
    **escalate**.
-3. **Handoff.** Run the `handoff` skill yourself; stage its two files by
-   name, never `git add -A` — this commit carries bookkeeping only, and a
+3. **Handoff.** Run the `project-manager:handoff` skill yourself; stage its
+   two files by name, never `git add -A` — this commit carries bookkeeping only, and a
    blanket add sweeps in whatever else the build left behind; commit.
 4. **Open the PR.** Push; open a small, non-draft PR into `main`, its body
    ending with the `Closes #<n>` lines the `programmer:build` skill's Finish
@@ -109,7 +109,7 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
 7. **Finish.** `unsubscribe_pr_activity`; delete the state file. One
    message: the chunk is merged and its issue closed with it (check, and say
    so if GitHub left it open); which boxes are ticked and which not, and
-   why; the feature status now, read from `plan_issues.py show` after the
+   why; the feature status now, as its feature issue reads after the
    merge; what to manual-test at the named checkpoint
    and that signing it off, marking the feature `done` and tagging are theirs;
    the plan assumptions worth a glance; anything escalated along the way.

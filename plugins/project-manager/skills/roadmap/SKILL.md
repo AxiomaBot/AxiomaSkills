@@ -114,7 +114,7 @@ The rolling-wave step — run when a feature is about to start, not before.
    user-visible value without B. `dark-ship` names the **server-side**
    enforcement point that keeps the feature invisible until sign-off — a
    config gate, a route guard, an opt-in checked in the service layer, named
-   as a backticked code reference. `workflow check` rejects free prose and
+   as a backticked code reference. The `check` skill rejects free prose and
    template-only references, but it only checks the *shape of the claim* —
    that the gate exists, is reached on every path and defaults off is yours
    to confirm here and the reviewers' to judge. A feature that genuinely
@@ -223,7 +223,7 @@ paragraph.
 ## Finish
 
 1. Confirm the written plan passes the pre-mortem and respects the horizon;
-   run the `workflow` skill's `check` mode.
+   run the `check` skill.
 2. Report: what changed, every decision the user made and every auto-pick
    you recorded, which interim invariants are live and where each expires,
    which checkpoints they are building on top of.
@@ -235,4 +235,5 @@ paragraph.
    (`review_context.py` → `OMIT_PATTERNS`), and an issue is in no diff at
    all. So a decision you want a reviewer's eyes on belongs in the feature
    file, not only in a chunk file or an issue.
-   Next: `plan <feature> <chunk>` or `auto-chunk <feature> <chunk>`.
+   Next: `/programmer:plan <feature> <chunk>`, or
+   `/agentic-workflow:auto-chunk <feature> <chunk>`.

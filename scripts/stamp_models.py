@@ -11,8 +11,8 @@ hand. An agent declares its tier once, in a comment line in its body:
 
 A tier row resolves to its Recommended capability and its Effort. The
 capability becomes a model through the ``Claude Code`` column of the
-Providers table in ``reference/models.md``, the plugin's shipped default and
-the one place a capability is mapped to a model. Run this after an edit to
+Providers table in the project manager's ``reference/models.md``, the shipped
+default and the one place a capability is mapped to a model. Run this after an edit to
 that table or to a declaration, and commit what it writes; ``--check``
 changes nothing and exits 1 when a file would change, which is what
 ``tests/test_models.py`` runs.
@@ -32,10 +32,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-OWNER = REPO / "plugins" / "agentic-workflow"
+OWNER = REPO / "plugins" / "project-manager"
 """The plugin that owns the models table and the script that reads it."""
 MODELS = OWNER / "reference" / "models.md"
-CHECKER = OWNER / "skills" / "workflow" / "scripts" / "workflow_check.py"
+CHECKER = OWNER / "scripts" / "workflow_check.py"
 PROVIDER = "Claude Code"
 """The Providers column whose models the agent files carry."""
 

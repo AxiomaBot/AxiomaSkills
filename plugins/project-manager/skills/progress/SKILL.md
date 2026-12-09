@@ -54,7 +54,7 @@ has nothing that isn't in the issues or those files.
 ## Steps
 
 1. **Read, don't write.** Read `roadmap.md` and the plan
-   (`python3 ${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py show`).
+   (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/plan_issues.py show`).
    Then read `feature.md` and
    `manual_tests.md` for each feature in flight (`planned`, `building`,
    `built`) and for the most recently done one. Run `git log --oneline -15`
@@ -103,5 +103,5 @@ has nothing that isn't in the issues or those files.
 
 5. **Report** in two or three lines: the link or path, and the one fact the
    page leads with. If the page shows a status-disagreement chip, name it and
-   point to `/agentic-workflow:workflow check`. Don't fix it here: which of
+   point to `/project-manager:check`. Don't fix it here: which of
    the two is right is the human's call, and this skill writes nothing.

@@ -19,7 +19,8 @@ Every skill reads this file rather than restating it.
 | Backlog item | `backlog` | The idea, in a few words | Nowhere; it is not scheduled |
 
 Two more labels cut across them. `candidate` marks a chunk named in an
-outline that the `roadmap` skill's `detail` mode has not confirmed.
+outline that the `project-manager:roadmap` skill's `detail` mode has not
+confirmed.
 `needs-human` marks anything that waits on the human: a decision, a
 measurement, a manual test.
 
@@ -35,9 +36,10 @@ measurement, a manual test.
   moves with `main` and cannot run ahead of it. There is no label for either,
   and `plan_issues.py status` refuses both.
 - **The status is also in `feature.md`'s frontmatter** once the feature has a
-  folder. `handoff` moves that line in the chunk's own pull request, so the
-  file and the issue change with the same merge. The two must agree, and
-  `workflow check` reports it when they do not. On a chunk's branch the file
+  folder. The project manager's `handoff` moves that line in the chunk's
+  own pull request, so the file and the issue change with the same merge.
+  The two must agree, and the project manager's `check` reports it when they
+  do not. On a chunk's branch the file
   is one merge ahead, and the check allows exactly that: the status the issue
   will read once the chunks that branch ticks have closed. For any other
   disagreement it cannot say which is right, and neither can you: ask.
@@ -114,7 +116,7 @@ reach. Run them from the project's root with the project's own Python
 `{owner}` and `{repo}` itself, so type those braces literally.
 
 ```bash
-P=${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py
+P=${CLAUDE_PLUGIN_ROOT}/scripts/plan_issues.py
 
 python3 $P show                        # the whole plan as JSON: read this first
 python3 $P labels                      # create the labels the plan uses
@@ -164,11 +166,11 @@ is the thing this layout removes.
 
 | Skill | Writes |
 |-------|--------|
-| `workflow init` | The labels; on a migration, every issue the old plan becomes |
-| `roadmap` | Feature, chunk and backlog issues: bodies, statuses up to `planned`, links, the refinement comment |
+| `project-manager:setup` | The labels; on a migration, every issue the old plan becomes |
+| `project-manager:roadmap` | Feature, chunk and backlog issues: bodies, statuses up to `planned`, links, the refinement comment |
 | `programmer:plan` | Nothing. It reads the chunk's issue and the deferred entries under it |
 | `programmer:build` | For a chunk, a deferred issue for what it finds out of scope, and `Closes #<n>` lines in the pull request body. For any other task, nothing unless a person asks |
-| `handoff` | Nothing, except reopening a signed-off feature that takes new work |
+| `project-manager:handoff` | Nothing, except reopening a signed-off feature that takes new work |
 | `programmer:fix` | For a chunk, a deferred issue for a security-relevant finding it does not fix. For any other task, nothing unless a person asks |
-| `retro`, `progress`, and the `reviewer` plugin's `pr-review` and its agents | Nothing |
+| `project-manager:retro`, `progress` and `check`, and the `reviewer` plugin's `pr-review` and its agents | Nothing |
 | The human | Closing a feature at sign-off, and anything on the board |

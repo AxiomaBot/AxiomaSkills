@@ -1,5 +1,5 @@
 name: Workflow finding
-description: A place where the agentic-workflow method let something through, diagnosed back to the skill text that allowed it.
+description: A place where a role's skill, agent or template let something through, diagnosed back to the text that allowed it.
 title: "[finding] "
 labels: ["workflow-finding"]
 body:
@@ -12,7 +12,7 @@ body:
 
         Filing is not a request for a change. Most findings stay open as
         one-offs until a second one of the same class turns up; see
-        "Reporting a workflow finding" in the plugin README for the bar.
+        "Reporting a workflow finding" in the repository's README for the bar.
 
   - type: input
     id: project
@@ -28,11 +28,12 @@ body:
     attributes:
       label: Plugin version
       description: >-
-        From `claude plugin list`, or `.claude-plugin/plugin.json` if the
+        The plugin whose text let it through, and its version: from
+        `claude plugin list`, or `.claude-plugin/plugin.json` if the
         plugin was loaded with `--plugin-dir`. With no commit pin, this is the
         only way to know which version of a skill produced the run. Say so if
         the run spanned a plugin change.
-      placeholder: "0.6.0"
+      placeholder: "programmer 0.1.0"
     validations:
       required: true
 
@@ -59,17 +60,17 @@ body:
     attributes:
       label: Stage that should have caught it
       options:
-        - roadmap
-        - plan
-        - build (implementation or self-review)
-        - quality reviewer
-        - security reviewer
-        - fix (formerly fix-review)
-        - handoff
-        - auto-chunk (orchestration)
+        - project-manager:roadmap
+        - programmer:plan
+        - programmer:build (implementation or self-review)
+        - reviewer:quality-reviewer
+        - reviewer:security-reviewer
+        - programmer:fix (formerly fix-review)
+        - project-manager:handoff
+        - agentic-workflow:auto-chunk (orchestration)
         - checkpoint (manual tests)
-        - retro
-        - workflow (init / check)
+        - project-manager:retro
+        - project-manager:setup or check (formerly workflow init / check)
         - More than one — say which in the diagnosis
         - Unclear
     validations:
@@ -80,8 +81,9 @@ body:
     attributes:
       label: Diagnosis
       description: >-
-        The mechanism: which skill, agent or template text allowed it, quoted,
-        and why that text produced this outcome.
+        The mechanism: which skill, agent or template text allowed it, named
+        by its plugin (`programmer:build`, `reviewer:security-reviewer`, …)
+        and quoted, and why that text produced this outcome.
     validations:
       required: true
 

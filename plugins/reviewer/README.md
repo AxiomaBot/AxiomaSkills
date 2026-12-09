@@ -156,6 +156,6 @@ it fails once, since the script is not on the base branch yet. Both files are
 committed to the project and never regenerated from the plugin.
 
 A project that already has a `review-coverage` job in its
-`.github/workflows/pr-guards.yml` (the `agentic-workflow` plugin's template
-carried one until this plugin took it over) deletes that job when it adopts this
-workflow; otherwise two workflows post a check named "Review coverage".
+`.github/workflows/pr-guards.yml` (that template, now the `project-manager`
+plugin's, carried one until this plugin took it over) deletes that job when it
+adopts this workflow; otherwise two workflows post a check named "Review coverage".

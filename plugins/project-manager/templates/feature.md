@@ -17,7 +17,7 @@ checkpoint: <name, or a list when the feature has several>
 - [ ] <task>
 - **Invariants:** <properties that must stay true, incl. what must be refused>
 - **Decisions:** *auto-pick* — <forks with a recorded default>. *ask-first* —
-  <product calls, resolved in /plan's conversation>
+  <product calls, resolved in /programmer:plan's conversation>
 - **Depends-on / must-not-break:** <prior chunks, files, invariants>
 - **Verify:** <the one runtime behaviour /verify exercises>
 - **Build model:** <optional capability — set when the reason is already known>

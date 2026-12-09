@@ -15,7 +15,7 @@ is ``reference/issues.md`` in the plugin that ships this script):
   before are its "blocked by" links;
 * a **chunk** carries ``chunk``, is a sub-issue of its feature, and its title
   starts with its chunk id (``1.4 Agent stylist``). ``candidate`` marks one
-  the ``roadmap`` skill's ``detail`` mode has not confirmed;
+  the project manager's ``roadmap detail`` has not confirmed;
 * a **deferred entry** carries ``deferred`` and the **backlog** ``backlog``.
 
 Every skill reads the plan through ``show`` and writes it through the other
@@ -49,8 +49,9 @@ of the same feature, ``<slug>/<chunk id>`` or a slug for another feature's,
 and ``#<n>`` for any other issue (a deferred entry it waits on). It is read
 for open chunks only; a closed chunk's links are history and come back
 empty.
-``workflow_check.py`` and ``progress.py`` take the same snapshot from
-``--issues FILE`` instead of calling GitHub, which is how they are tested.
+A script that reads the plan can take the same snapshot from a file instead
+of calling GitHub (the project manager's layout check and progress page do,
+with ``--issues FILE``), which is how such a script is tested.
 
 Usage::
 
@@ -178,7 +179,8 @@ def status_label(issue: dict) -> str | None:
 
     An open feature with no such label, or with several, has a status no
     reader can use: it is returned as ``""`` or as the values joined by
-    ``+``, both of which ``workflow check`` reports as unknown.
+    ``+``, both of which the project manager's layout check reports as
+    unknown.
     """
     if issue["state"] == "closed":
         return None
