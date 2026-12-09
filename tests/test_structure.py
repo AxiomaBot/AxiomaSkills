@@ -17,7 +17,9 @@ Six checks:
 * every file a skill or agent names under the plugin root exists;
 * every skill, agent or slash command named in another file's text exists,
   in the phrasings listed at section 3 (a name in some other phrasing is not
-  seen);
+  seen). A file that specifies work not done yet may name what that work
+  will create, through `PLANNED`, until it exists; from then on it may not
+  cite an issue by number, and it may never reopen a point its owner settled;
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that `fix-review`, `retro` and the review-coverage job
   read are pinned in one place;
@@ -336,6 +338,21 @@ EXTERNAL_AGENTS = {
     "general-purpose": "a Claude Code built-in agent",
 }
 
+# Commands that are this repo's to define and do not exist yet, each allowed
+# in one file and only as `/<plugin>:<name>`. The task-brief contract (issue
+# #28) is written before the split it specifies, so it names the commands that
+# issues #30 and #32 create. No other file may run ahead of a plugin, and no
+# other phrasing may. `test_a_planned_name_is_still_only_planned` fails an
+# entry once its plugin exists, under whatever skill names it shipped, so
+# this empties itself as those issues land. From then on the command resolves
+# like any other, or fails as a name that was never built.
+PLANNED: dict[str, dict[str, frozenset[str]]] = {
+    "plugins/agentic-workflow/reference/brief.md": {
+        "programmer": frozenset({"fix"}),
+        "programming-team": frozenset({"run"}),
+    },
+}
+
 # The phrasings recognised. A backticked name, or a list of them ("the
 # `roadmap`, `plan` and `handoff` skills"), before "skill(s)" or
 # "(sub)agent(s)", across a line break as prose wraps. A name may carry its
@@ -381,7 +398,12 @@ def _known(
     return name in by_plugin.get(plugin, frozenset()) if plugin else name in bare
 
 
-def _unresolved(text: str) -> list[str]:
+def _unresolved(
+    text: str, planned: Mapping[str, frozenset[str]] | None = None
+) -> list[str]:
+    """What ``text`` names that nothing defines. ``planned`` is the entry
+    ``PLANNED`` holds for the file the text came from, if it has one."""
+    planned = planned or {}
     invocable_by_plugin = _invocable_by_plugin()
     agents_by_plugin = _agents_by_plugin()
     plugins = _plugin_names()
@@ -392,6 +414,8 @@ def _unresolved(text: str) -> list[str]:
     code = " ".join(m.group(0) for m in CODE_RE.finditer(text))
     for source, strict in ((text, False), (code, True)):
         for plugin, name in QUALIFIED_RE.findall(source):
+            if name in planned.get(plugin, frozenset()):
+                continue
             if plugin not in plugins:
                 if strict:
                     bad.append(f"command `/{plugin}:{name}` (no plugin `{plugin}`)")
@@ -422,12 +446,147 @@ def _unresolved(text: str) -> list[str]:
 
 @pytest.mark.parametrize("path", _prose_files(), ids=_rel)
 def test_every_skill_agent_and_command_named_exists(path: Path):
-    unresolved = _unresolved(path.read_text())
+    unresolved = _unresolved(path.read_text(), PLANNED.get(_rel(path)))
     assert not unresolved, (
         f"{_rel(path)} names what no plugin defines: {unresolved}. Rename the "
         "reference, or if it is not this repo's to define, list it in "
-        "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason."
+        "EXTERNAL_INVOCABLE or EXTERNAL_AGENTS with the reason. A command "
+        "that is this repo's to define and is not built yet is allowed only "
+        "through PLANNED, which is keyed by the path of the one file that "
+        "names it: a file that moved needs its entry re-keyed."
     )
+
+
+def test_a_planned_name_passes_only_as_planned():
+    """The allowance is one command of one plugin, in the qualified form.
+    It lets through no other command of that plugin and no other phrasing,
+    and a file with no entry in `PLANNED` is checked as before. The names
+    are invented, so that nothing here changes when a planned plugin lands:
+    the staleness test below is the one that fires then."""
+    planned = {"ghost": frozenset({"haunt"})}
+    assert _unresolved("`/ghost:haunt`")
+    assert not _unresolved("`/ghost:haunt`", planned)
+    assert _unresolved("`/ghost:vanish`", planned)
+    assert _unresolved("`/spectre:haunt`", planned)
+    assert _unresolved("the `haunt` skill", planned)
+    assert _unresolved("the `ghost` agent", planned)
+
+
+def _stale_planned(
+    by_plugin: Mapping[str, frozenset[str]], text: str, plugins: Collection[str]
+) -> list[str]:
+    """Why one file's entry in ``PLANNED`` should go, given the file's text
+    and the plugins that exist; empty while the entry still holds."""
+    named = set(QUALIFIED_RE.findall(text))
+    stale = []
+    for plugin, names in by_plugin.items():
+        if plugin in plugins:
+            stale.append(f"the plugin `{plugin}` exists now")
+            continue
+        stale += [
+            f"`/{plugin}:{name}` is not named there"
+            for name in sorted(names)
+            if (plugin, name) not in named
+        ]
+    return stale
+
+
+def test_a_planned_name_is_still_only_planned():
+    """An allowance with nothing to remove it outlives its reason. An entry
+    is stale when its file is no longer one the scan reads, when the file no
+    longer names the command, or when the plugin exists at all: its commands
+    then resolve without help, and one it did not ship is a real finding."""
+    prose = {_rel(p) for p in _prose_files()}
+    stale = []
+    for rel, by_plugin in PLANNED.items():
+        if rel not in prose:
+            stale.append(f"{rel} is not a file the scan reads")
+            continue
+        text = (REPO / rel).read_text()
+        stale += [
+            f"{rel}: {why}" for why in _stale_planned(by_plugin, text, _plugin_names())
+        ]
+    assert not stale, (
+        f"these entries in PLANNED no longer hold: {stale}. Delete each one, "
+        "or, where the file moved and still names a command whose plugin "
+        "does not exist, re-key that part of the entry to the file's new path."
+    )
+
+
+def test_a_planned_entry_goes_stale():
+    planned = {"ghost": frozenset({"haunt"})}
+    assert not _stale_planned(planned, "then `/ghost:haunt`", set())
+    # The plugin shipping ends the allowance, whatever it named its skills.
+    assert _stale_planned(planned, "then `/ghost:haunt`", {"ghost"})
+    # A longer command that starts the same way is not the one planned.
+    assert _stale_planned(planned, "then `/ghost:haunted`", set())
+    assert _stale_planned(planned, "nothing of the kind", set())
+
+
+# The contract in `PLANNED` sits in a plugin, so it ships. Two things in it
+# belong to a draft. An open-points section, or a pointer into one, fails at
+# any time: the owner settled those points, and each is now a row of the
+# contract's decisions table. An issue cited by number fails once the
+# `programmer` plugin exists: until then the issues it cites are the work it
+# specifies, and its own first paragraph says the move into that plugin
+# rewords them. This holds the move to it, the same way `PLANNED` empties
+# itself. `#<n>`, the placeholder the contract's own rules use, is not a
+# citation, and neither is the anchor of a link.
+OPEN_POINTS_HEADING_RE = re.compile(r"^#+ .*\bopen points for the owner\b", re.I | re.M)
+OPEN_POINT_RE = re.compile(r"\bopen point \d+", re.I)
+ISSUE_NUMBER_RE = re.compile(r"(?<!\w)#\d+\b")
+
+
+def _draft_marks(text: str, *, built: bool) -> list[str]:
+    """What in ``text`` belongs to a draft of a contract. ``built`` says
+    whether the work it specifies has begun, and so whether an issue number
+    counts; empty when it reads as a file a plugin ships."""
+    marks = []
+    if OPEN_POINTS_HEADING_RE.search(text):
+        marks.append("the section 'Open points for the owner'")
+    pointed = sorted({m.lower() for m in OPEN_POINT_RE.findall(text)})
+    if pointed:
+        marks.append(f"a pointer into that section: {', '.join(pointed)}")
+    cited = sorted(set(ISSUE_NUMBER_RE.findall(text)), key=lambda c: int(c[1:]))
+    if built and cited:
+        marks.append(f"an issue cited by number: {', '.join(cited)}")
+    return marks
+
+
+def test_a_contract_is_no_draft_once_its_first_plugin_exists():
+    """Every `brief.md` a plugin ships, wherever the file was moved to. The
+    open points are held out from now on; the issue numbers pass until the
+    `programmer` plugin exists."""
+    built = "programmer" in _plugin_names()
+    drafts = {
+        _rel(path): marks
+        for path in _tracked("plugins/*/brief.md")
+        if (marks := _draft_marks(path.read_text(), built=built))
+    }
+    assert not drafts, (
+        f"a task-brief contract reads as a draft: {drafts}. Its open points "
+        "were settled, and each is a row of its decisions table: a new "
+        "decision is stated there, never in an open-points section. An "
+        "issue number fails once the `programmer` plugin exists: reword it "
+        "as what that issue built (a released file cannot rely on a reader "
+        "looking an issue up)."
+    )
+
+
+def test_the_marks_of_a_draft_are_found():
+    for built in (False, True):
+        assert _draft_marks("## 9. Open points for the owner\n\n| 1 |", built=built)
+        assert _draft_marks("the PR opens as a draft (open point 3)", built=built)
+        # The placeholders the rules themselves use, a link's anchor, and
+        # prose that only uses the words.
+        assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`", built=built)
+        assert not _draft_marks("from free text, issue #n, or a file", built=built)
+        assert not _draft_marks("see [the rules](rules.md#3-what-holds)", built=built)
+        assert not _draft_marks("no open points remain, the owner agreed", built=built)
+    # An issue number is the work still to do, until that work has begun.
+    assert not _draft_marks("the move (#987) rewords it", built=False)
+    assert _draft_marks("the move (#987) rewords it", built=True)
+    assert _draft_marks("issues #987–#989 follow this file", built=True)
 
 
 @pytest.mark.parametrize(

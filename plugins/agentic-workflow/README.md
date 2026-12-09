@@ -612,6 +612,7 @@ project's own lint, format and test commands), an `@AGENTS.md` line in
 because git carries files, not directories. `reference/issues.md` and
 `reference/models.md` are not templates: the skills read them from the
 plugin, as the contract for the plan's issues and the model table in effect.
+`reference/brief.md` is the task-brief contract for the split into roles.
 
 `pr-guards.yml` and its two scripts are **committed to your project and never
 regenerated from the plugin**: GitHub Actions runs against your checkout, not
