@@ -7,8 +7,14 @@
   "plugins": [
     {
       "name": "agentic-workflow",
-      "description": "Per-feature, trunk-based agentic build workflow: roadmap and chunk planning, unattended build, fresh diff-only PR review (quality + security), and a retro that defaults to no change.",
+      "description": "Per-feature, trunk-based agentic build workflow: roadmap and chunk planning, unattended build, a review loop on the reviewer plugin's PR reviews, and a retro that defaults to no change.",
       "source": "./plugins/agentic-workflow"
+    },
+    {
+      "name": "reviewer",
+      "description": "A role that reviews a change for code quality and security with two fresh subagents that see only the diff. Works on any PR, posting both reports on it, or on a branch with no PR, returning them in the conversation; either reviewer can run alone. Run it with /reviewer:pr-review from the main session; delegating to the reviewer agent works only where a subagent may start subagents, which Claude Code allows by default. Reads a project's AGENTS.md review rules and docs/weak-spots.md when present.",
+      "source": "./plugins/reviewer",
+      "category": "role"
     },
     {
       "name": "writer",

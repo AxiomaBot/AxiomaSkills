@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Build the compact PR-review context that both reviewer subagents read.
 
-The `pr-review` skill (`skills/pr-review/SKILL.md`, in the `agentic-workflow`
+The `pr-review` skill (`skills/pr-review/SKILL.md`, in the `reviewer`
 plugin) runs this instead of assembling the diffs by prompt: the allocation
 below is the part that has to be exact.
 
 For each variant it writes two files into ``<out-dir>/<variant>/``:
 
 ``changed-files.txt``
-    ``git diff --name-status`` over the PR range -- every changed file, never
-    abridged, so a reviewer is never misled about the PR's real scope.
+    ``git diff --name-status`` over the PR range for every path that is
+    diffed, then one ``[EXCLUDED — ...]`` line per changed path
+    :data:`EXCLUDES` keeps out of the diff -- every changed file is named, so
+    a reviewer is never misled about the PR's real scope.
 ``pr.diff``
-    one entry per changed file in alphabetical order, each file's share of the
+    one entry per diffed file in alphabetical order, each file's share of the
     variant's total cap decided by max-min fair allocation.
 
 Four properties, all held by :func:`allocate`:
@@ -33,9 +35,25 @@ marking lockfiles, vendored code or migrations generated is a common GitHub
 convention, and a dependency change is security-relevant -- so its ``pr.diff``
 is byte-for-byte what it would be with no declaration at all.
 
+A file git renders only as ``Binary files ... differ`` gets a one-line
+``[BINARY — ...]`` marker after the notice and is listed in the summary as not
+shown. That notice is what a ``-diff`` or ``binary`` attribute produces too, and
+the head under review ships its own ``.gitattributes``, so the security variant
+re-diffs with ``--text`` any such file whose blobs hold no NUL byte and are not
+over :data:`TEXT_RECHECK_LIMIT` (:func:`blobs_are_text`): a head cannot switch
+a text file's diff off, and real binary content never spends the budget. The
+quality variant honours the attribute, as it honours ``linguist-generated``.
+Every diff runs with ``--no-textconv``: the head picks a ``diff=`` driver by
+attribute, and must not get to run a converter the machine has configured.
+
 Usage::
 
-    python scripts/review_context.py --out-dir <dir outside the worktree>
+    python3 review_context.py --repo <checkout to review> \\
+        --base-ref <base, e.g. origin/main> --out-dir <dir outside the checkout>
+
+``--repo`` defaults to the current directory and ``--base-ref`` to
+``origin/main``. The skill always passes both, and runs this with plain
+``python3`` from outside the checkout under review.
 """
 
 from __future__ import annotations
@@ -65,18 +83,27 @@ class Variant:
     """One reviewer's context budget.
 
     ``withholds_generated`` replaces declared-generated paths with a marker;
-    when false the declaration is ignored. False is the default because it is
-    the one that can never hide a change.
+    when false the declaration is ignored. ``honours_binary_attribute`` leaves
+    a file git shows only as binary that way even when its content is text;
+    when false such a file is re-diffed as text. False is the default for both
+    because it is the one that can never hide a change.
     """
 
     name: str
     code_unified: int
     total_cap: int
     withholds_generated: bool = False
+    honours_binary_attribute: bool = False
 
 
 VARIANTS = (
-    Variant("quality", code_unified=80, total_cap=300_000, withholds_generated=True),
+    Variant(
+        "quality",
+        code_unified=80,
+        total_cap=300_000,
+        withholds_generated=True,
+        honours_binary_attribute=True,
+    ),
     Variant("security", code_unified=120, total_cap=400_000),
 )
 
@@ -87,6 +114,10 @@ EXCLUDES = (
     ":(exclude)coverage/**",
 )
 """Only genuine build/output artifacts.
+
+Kept out of ``pr.diff``, never out of sight: each changed path they match is
+named in ``changed-files.txt`` behind :data:`EXCLUDED_MARKER` and in the
+summary, so the caller can report it as not reviewed.
 
 Two inclusions are deliberate, not oversights. **Lockfiles** stay in, because
 a dependency change is security-relevant and allocation bounds any one of them
@@ -179,8 +210,25 @@ because nothing else is honoured: rules in the clone's ``info/attributes``
 make the attribute unread instead.
 
 No two markers in this module share a token -- ``DIFF TRUNCATED``,
-``PROCESS ARTIFACT``, ``GENERATED`` -- so a scan for one kind can never match
-another."""
+``PROCESS ARTIFACT``, ``GENERATED``, ``EXCLUDED``, ``BINARY`` -- so a scan for
+one kind can never match another."""
+EXCLUDED_MARKER = (
+    "[EXCLUDED — {status}\t{path}: build output or a notebook, listed but never "
+    "diffed (see review_context.py → EXCLUDES), so no reviewer saw its content]\n"
+)
+"""One line per excluded changed path, appended to ``changed-files.txt``."""
+BINARY_MARKER = (
+    "[BINARY — {path}: git shows no content for this file (binary data, or a "
+    "-diff or binary attribute in .gitattributes), so none of it was reviewed]\n"
+)
+"""Appended after git's ``Binary files ... differ`` notice in ``pr.diff``."""
+
+TEXT_RECHECK_LIMIT = 4_000_000
+"""Largest blob, in bytes, the security variant reads to decide it is text.
+
+Bigger than any source file worth a review; small enough that reading one to
+look for a NUL byte costs nothing a review would notice. A bigger blob behind a
+binary notice stays listed as not shown."""
 
 
 GIT_TIMEOUT_S = 120
@@ -300,6 +348,29 @@ def name_status_z(repo: Path, base: str) -> bytes:
     )
 
 
+def name_status_all_z(repo: Path, base: str) -> bytes:
+    """``--name-status -z`` with no excludes: what :func:`excluded` diffs against."""
+    return _run(
+        ["git", "diff", "--name-status", "-z", f"{base}...HEAD"],
+        repo,
+    )
+
+
+def excluded(paths_status: bytes, all_status: bytes) -> list[tuple[str, str]]:
+    """``(status, path)`` for each changed path :data:`EXCLUDES` kept out, sorted.
+
+    The difference between the two ``-z`` listings, so it is exactly what the
+    pathspecs removed and nothing is decided twice.
+    """
+    kept = set(changed_paths(paths_status))
+    left_out = {
+        path: status.decode(errors="replace")
+        for status, path in _entries(all_status)
+        if path not in kept
+    }
+    return [(left_out[path], path) for path in sorted(left_out)]
+
+
 def _entries(name_status_z_out: bytes) -> list[tuple[bytes, str]]:
     """``(status, path)`` per changed file; renames report their new path.
 
@@ -338,23 +409,85 @@ def arrived_paths(name_status_z_out: bytes) -> set[str]:
     }
 
 
-def file_diff(repo: Path, base: str, path: str, unified: int) -> bytes:
-    """The full diff for one path at ``unified`` lines of context."""
+def _pathspec(path: str) -> str:
+    # :(top) because a pathspec is cwd-relative but --name-status paths are
+    # repo-root-relative; :(literal) so a filename containing glob characters
+    # is a filename.
+    return f":(top,literal){path}"
+
+
+def file_diff(
+    repo: Path, base: str, path: str, unified: int, as_text: bool = False
+) -> bytes:
+    """The full diff for one path at ``unified`` lines of context.
+
+    ``--no-ext-diff`` and ``--no-textconv`` because the head chooses a
+    ``diff=`` driver by attribute and the machine's config supplies its
+    command: neither may run over the change under review. ``as_text`` adds
+    ``--text``, overriding a ``-diff`` or ``binary`` attribute.
+    """
+    text = ["--text"] if as_text else []
     return _run(
         [
             "git",
             "diff",
             f"--unified={unified}",
             "--no-ext-diff",
+            "--no-textconv",
+            *text,
             f"{base}...HEAD",
             "--",
-            # :(top) because a pathspec is cwd-relative but --name-status
-            # paths are repo-root-relative; :(literal) so a filename
-            # containing glob characters is a filename.
-            f":(top,literal){path}",
+            _pathspec(path),
         ],
         repo,
     )
+
+
+def is_binary_notice(diff: bytes) -> bool:
+    """True when git rendered no hunk for a file, only a binary notice."""
+    return b"\n@@" not in diff and (
+        b"\nBinary files " in diff or b"\nGIT binary patch" in diff
+    )
+
+
+def blobs_are_text(repo: Path, base: str, path: str) -> bool:
+    """True when both sides of ``path`` are blobs git would diff as text.
+
+    git's own test is a NUL byte, so a blob with none behind a binary notice
+    was blanked by an attribute. Anything unreadable, over
+    :data:`TEXT_RECHECK_LIMIT`, or not a blob (a submodule) counts as binary:
+    the file then stays listed as not shown, which is visible.
+    """
+    try:
+        raw = _run(
+            [
+                "git",
+                "diff",
+                "--raw",
+                "-z",
+                "--no-abbrev",
+                f"{base}...HEAD",
+                "--",
+                _pathspec(path),
+            ],
+            repo,
+        )
+        header = raw.split(b"\0", 1)[0].decode()
+        fields = header.lstrip(":").split()
+        modes, shas = fields[0:2], fields[2:4]
+        if len(shas) != 2 or any(m.startswith("160") for m in modes):
+            return False
+        for sha in shas:
+            if set(sha) == {"0"}:
+                continue
+            size = int(_run(["git", "cat-file", "-s", sha], repo))
+            if size > TEXT_RECHECK_LIMIT:
+                return False
+            if b"\0" in _run(["git", "cat-file", "blob", sha], repo):
+                return False
+    except (RuntimeError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -620,6 +753,12 @@ class VariantResult:
     renamed_in: list[str]
     """Declared generated, but arrived by rename or copy, so diffed anyway."""
     generated_unread: str | None
+    excluded: list[str]
+    """Changed, but kept out of the diff by :data:`EXCLUDES`."""
+    not_shown: list[str]
+    """Rendered only as git's binary notice: none of the content reached it."""
+    diffed_as_text: list[str]
+    """Behind a binary notice, but text, so re-diffed with ``--text``."""
 
 
 def clear_variant_dir(directory: Path) -> None:
@@ -650,6 +789,7 @@ def build_variant(
     status: bytes,
     paths_status: bytes,
     generated: GeneratedPaths | None = None,
+    left_out: list[tuple[str, str]] | None = None,
 ) -> VariantResult:
     """Write one variant's ``changed-files.txt`` and ``pr.diff``.
 
@@ -662,6 +802,7 @@ def build_variant(
     ``generated`` is read here when not given; :func:`main` reads it once and
     passes it to both variants so they cannot disagree on what is generated.
     The variant decides what that means (:attr:`Variant.withholds_generated`).
+    ``left_out`` -- the :func:`excluded` paths -- likewise.
     """
     directory = out_dir / variant.name
     # Rebuilt from scratch: a surviving pr.diff from an earlier run would be a
@@ -674,6 +815,8 @@ def build_variant(
     paths = changed_paths(paths_status)
     if generated is None:
         generated = read_generated(repo, paths)
+    if left_out is None:
+        left_out = excluded(paths_status, name_status_all_z(repo, base))
     omitted = [path for path in paths if is_process_artifact(path)]
     omitted_set = set(omitted)
     # A process artifact keeps its own, stricter marker ("never open it").
@@ -690,13 +833,23 @@ def build_variant(
     ]
     withheld = [path for path in declared if path not in arrived]
     withheld_set = set(withheld)
+    not_shown: list[str] = []
+    diffed_as_text: list[str] = []
 
     def render(path: str) -> bytes:
         if path in omitted_set:
             return OMISSION_MARKER.format(path=path).encode()
         if path in withheld_set:
             return GENERATED_MARKER.format(path=path).encode()
-        return file_diff(repo, base, path, unified_for(path, variant))
+        unified = unified_for(path, variant)
+        diff = file_diff(repo, base, path, unified)
+        if not is_binary_notice(diff):
+            return diff
+        if not variant.honours_binary_attribute and blobs_are_text(repo, base, path):
+            diffed_as_text.append(path)
+            return file_diff(repo, base, path, unified, as_text=True)
+        not_shown.append(path)
+        return diff + BINARY_MARKER.format(path=path).encode()
 
     rendered = {path: render(path) for path in paths}
     # An omitted or withheld file's marker counts toward its share like any
@@ -718,7 +871,11 @@ def build_variant(
     blob = b"".join(chunks)
     # Both files land only once every diff is assembled, so a git failure
     # part-way leaves no half-written context for a reviewer to be handed.
-    (directory / "changed-files.txt").write_bytes(status)
+    listing = status + b"".join(
+        EXCLUDED_MARKER.format(status=code, path=_one_line(path)).encode()
+        for code, path in left_out
+    )
+    (directory / "changed-files.txt").write_bytes(listing)
     (directory / "pr.diff").write_bytes(blob)
 
     return VariantResult(
@@ -731,20 +888,41 @@ def build_variant(
         generated=withheld,
         renamed_in=[path for path in declared if path in arrived],
         generated_unread=generated.unread,
+        excluded=[path for _, path in left_out],
+        not_shown=not_shown,
+        diffed_as_text=diffed_as_text,
     )
+
+
+def _one_line(path: str) -> str:
+    """``path`` as one line: control characters escaped the way git quotes them.
+
+    The excluded paths come from ``-z`` output, and a newline in one must not
+    split its marker into a line a reviewer would read as another path.
+    """
+    if not any(ord(ch) < 0x20 or ch in '"\\' for ch in path):
+        return path
+    escaped = path.encode("unicode_escape").decode("ascii").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def report(results: list[VariantResult]) -> str:
     """The summary `/pr-review` reads: paths, budgets, and truncation state.
 
-    Generated paths and an unread attribute appear only when they occur, so a
-    project that declares nothing gets the summary it always did.
+    Generated, excluded, binary and re-diffed paths and an unread attribute
+    appear only when they occur, so a change with none of them gets the
+    summary it always did. ``omitted:``, ``excluded:`` and ``not shown`` lines
+    are the paths that variant's reviewer saw none of.
     """
     lines = []
     for res in results:
         counts = f"{len(res.truncated)} truncated, {len(res.omitted)} omitted"
         if res.generated:
             counts += f", {len(res.generated)} generated withheld"
+        if res.excluded:
+            counts += f", {len(res.excluded)} excluded"
+        if res.not_shown:
+            counts += f", {len(res.not_shown)} not shown"
         lines.append(
             f"{res.variant.name}: {res.file_count} files, "
             f"{res.total}/{res.variant.total_cap} B, {counts}"
@@ -755,6 +933,12 @@ def report(results: list[VariantResult]) -> str:
             lines.append(f"  TRUNCATED: {path}")
         for path in res.omitted:
             lines.append(f"  omitted:   {path}")
+        for path in res.excluded:
+            lines.append(f"  excluded:  {_one_line(path)}")
+        for path in res.not_shown:
+            lines.append(f"  not shown (binary or -diff): {path}")
+        for path in res.diffed_as_text:
+            lines.append(f"  diffed as text over a -diff attribute: {path}")
         for path in res.generated:
             lines.append(f"  generated, withheld: {path}")
         for path in res.renamed_in:
@@ -814,14 +998,24 @@ def main(argv: list[str] | None = None) -> int:
         status = name_status(repo, base)
         paths_status = name_status_z(repo, base)
         paths = changed_paths(paths_status)
+        left_out = excluded(paths_status, name_status_all_z(repo, base))
         if not paths:
-            print(f"No changed files against {base}.", file=sys.stderr)
+            print(f"No changed files to review against {base}.", file=sys.stderr)
+            for code, path in left_out:
+                print(f"  excluded:  {code} {_one_line(path)}", file=sys.stderr)
             return 1
 
         generated = read_generated(repo, paths)
         results = [
             build_variant(
-                repo, base, variant, args.out_dir, status, paths_status, generated
+                repo,
+                base,
+                variant,
+                args.out_dir,
+                status,
+                paths_status,
+                generated,
+                left_out,
             )
             for variant in VARIANTS
         ]

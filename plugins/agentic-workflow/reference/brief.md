@@ -260,7 +260,7 @@ it). **removed** is gone, by the decision named.
 | Finish 2: run `handoff`, commit its edits | removed (D4) | `Next:` says to run it, and an attended chunk's PR stays a draft until it has (D20) |
 | Finish 3: push; open a small, non-draft PR | any | Attended only (D7), and a chunk's as a draft: its `Closes #<n>` must not merge before `handoff` has run. Delegated, the caller opens it |
 | Finish 3, 5: the body names the chunk and ends with the `Closes #<n>` lines; report the deferred issues filed or set to close | managed | The description and `## Found, not done` of section 4 |
-| Finish 4, 5: run `pr-review`; report both verdicts and route to `fix-review` or to a stop | removed (D7) | `Next:` says to run the reviewer. The unreviewed head is guarded only where the project installed `templates/pr-guards.yml` and the PR is into `main`, the one branch that file triggers on: its review-coverage job shows a failed check on a non-draft PR until the head has both review comments. Anywhere else, a default branch that is not `main` included, there is only the `Next:` line |
+| Finish 4, 5: run `pr-review`; report both verdicts and route to `fix-review` or to a stop | removed (D7) | `Next:` says to run the reviewer. The unreviewed head is guarded only where the project installed the reviewer's `review-coverage.yml` template and the PR is into `main`, the one branch that file triggers on: its review-coverage job shows a failed check on a non-draft PR until the head has both review comments. Anywhere else, a default branch that is not `main` included, there is only the `Next:` line |
 | Finish 5: report what was built, the tests, the self-review, the verify result | any | The report of section 4 |
 | Last line: spawned by `auto-chunk`, stop after Verify and the commit | any | Every delegated `build`, one run as a subagent, ends at the commit and the report |
 
@@ -296,7 +296,7 @@ it). **removed** is gone, by the decision named.
 | Step 3: run `handoff`; stage its two files by name; commit | managed | — (D4: the project manager's skill, called here) |
 | Step 4: push; open a small, non-draft PR; write the state file; subscribe if available; no resume before this point | any | Also paste the brief and delete its file |
 | Step 4: the body ends with the `Closes #<n>` lines | managed | The description of section 4 |
-| Step 5: review; clean → the merge step; a blocker or anything security-relevant and not drained → one fixer, one push; disputed or infrastructure → escalate; about five rounds → escalate | any | "Drained" as the table above says |
+| Step 5: review; clean → the merge step; a blocker or anything security-relevant and not drained → one fixer, one push; disputed or infrastructure → escalate; about five rounds → escalate | any | "Drained" as the table above says. The team runs the `reviewer:pr-review` skill in its own session, as `auto-chunk` does today, and never spawns the `reviewer` agent: that agent starts the two reviewers itself, so it would need a subagent to start subagents, while the skill starts them one layer down at any setting |
 | Step 5: pass the chunk file's `Review model:` to the review | any | The caller reads the line; the reviewers never see the brief (D3) |
 | Step 6: CI green and both verdicts clean for the same head, nothing left unverified; wait for CI with `send_later` | any | This is "clean and ready" |
 | Step 7: unsubscribe; delete the state file; report the assumptions and anything escalated | any | |

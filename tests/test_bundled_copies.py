@@ -1,12 +1,16 @@
 """Pin the things this repo would otherwise keep in more than one place.
 
-Two kinds of duplication are unavoidable here and one is not:
+Three kinds of duplication are unavoidable here and one is not:
 
 * `templates/` holds what the `workflow` skill's `init` mode copies into a
   consuming project, and this repo dogfoods the same guard from `scripts/`.
   Two copies, no check between them, and they drift the moment either is
   edited by hand -- a drifted guard being worse than none, since the version
   CI proves green is not the version consumers are handed.
+* A role reads only its own plugin's files (README, "Roles and teams"), so a
+  role whose skills read the tier table ships its own copy of
+  `reference/models.md`, held byte for byte equal to the source by the same
+  test as the guard.
 * `fixture/` is a real consuming project, so it legitimately holds its own
   copy of what `init` wrote into it -- the two fixed sections of
   `templates/agents-sections.md` that never vary by project (`## Weak spots`
@@ -19,8 +23,8 @@ Two kinds of duplication are unavoidable here and one is not:
   `reference/models.md` is its single source; the skills and the README point
   at it, and the fixture deliberately has no copy, because a project without
   one is the case the shipped table exists for.
-  `test_the_tier_table_lives_in_exactly_one_place` is what keeps a second
-  copy from growing back.
+  `test_the_tier_table_lives_only_in_its_source_and_pinned_copies` is what
+  keeps any other copy from growing back.
 """
 
 import importlib.util
@@ -37,8 +41,11 @@ MODELS_REFERENCE = PLUGIN / "reference" / "models.md"
 # The one row distinctive enough to find a stray copy of the table by.
 TABLE_FINGERPRINT = "| security review | everyday | frontier |"
 
-# Where the tier table may legitimately appear: its single source only.
-TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md"}
+# Each role's own copy of the tier table, held equal to the source below.
+TABLE_COPIES = ("plugins/reviewer/reference/models.md",)
+
+# Where the tier table may legitimately appear: its source and those copies.
+TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md", *TABLE_COPIES}
 
 AGENTS_SECTIONS_TEMPLATE = PLUGIN / "templates" / "agents-sections.md"
 FIXTURE_AGENTS = REPO / "fixture" / "AGENTS.md"
@@ -99,9 +106,10 @@ def _table_tiers(text: str) -> tuple[str, ...]:
             "scripts/check_committed_permission_grants.py",
             "plugins/agentic-workflow/templates/check_committed_permission_grants.py",
         ),
+        *(("plugins/agentic-workflow/reference/models.md", c) for c in TABLE_COPIES),
     ],
 )
-def test_the_guard_we_run_is_the_guard_we_ship(ours: str, shipped: str):
+def test_each_copy_is_byte_for_byte_its_source(ours: str, shipped: str):
     run, ship = REPO / ours, REPO / shipped
     assert run.exists(), f"{ours} is missing"
     assert ship.exists(), f"{shipped} is missing"
@@ -166,8 +174,8 @@ def test_the_shipped_table_passes_the_check_a_project_table_does():
     assert models.providers and set(models.providers) == set(wc.CAPABILITIES)
 
 
-def test_the_tier_table_lives_in_exactly_one_place():
-    """No fourth copy grows back into a skill, an agent, or the README."""
+def test_the_tier_table_lives_only_in_its_source_and_pinned_copies():
+    """No other copy grows back into a skill, an agent, or the README."""
     strays = sorted(
         str(path.relative_to(REPO))
         for path in REPO.rglob("*.md")
@@ -177,7 +185,8 @@ def test_the_tier_table_lives_in_exactly_one_place():
     )
     assert not strays, (
         f"the tier table is reproduced in {strays}; reference/models.md is its "
-        "single source — point at it instead of restating it"
+        "single source — point at it instead of restating it, or, for a role "
+        "whose skills read it, list the role's copy in TABLE_COPIES"
     )
 
 

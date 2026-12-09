@@ -100,12 +100,12 @@ the chunk has no runtime surface.
    issue (`plan_issues.py show` lists it under its feature) and one for each
    deferred issue whose task landed. A task that did not land keeps its
    deferred issue open: leave its line out.
-4. Run the `pr-review` skill.
+4. Run the `reviewer:pr-review` skill.
 5. Report: what was built, tests, the `/code-review` outcome, the verify
    result, deferred issues filed or set to close, both verdicts, and the next
    step — a blocking verdict, a `## Needs broader manual review` item, or a
    security-relevant non-blocking finding → the `fix-review` skill, push,
-   `pr-review` again; anything else is a **stop**: squash-merge once CI is
+   `reviewer:pr-review` again; anything else is a **stop**: squash-merge once CI is
    green, no voluntary pushes.
 
 When spawned by the `auto-chunk` skill, stop after **Verify** and the commit:

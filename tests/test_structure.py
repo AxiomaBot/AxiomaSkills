@@ -1,7 +1,7 @@
 """Structure checks on what the plugins ship: the skill and agent files.
 
 The skills and agents are the product, and they name each other in prose: "run
-the `plan` skill", `/agentic-workflow:pr-review`, "Spawn `quality-reviewer`",
+the `plan` skill", `/reviewer:pr-review`, "Spawn `quality-reviewer`",
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`. A broken name is silent at
 runtime: the model looks for the skill, finds none, and improvises. So every
 such name is checked here, and a rename that misses one of them fails by name.
@@ -318,7 +318,7 @@ def test_every_file_named_under_the_plugin_root_exists(path: Path):
 def test_the_plugin_path_scan_finds_the_paths_it_should():
     """The scan has to see the forms the files actually use, or the test
     above passes on nothing."""
-    pr_review = PLUGINS / "agentic-workflow" / "skills" / "pr-review" / "SKILL.md"
+    pr_review = PLUGINS / "reviewer" / "skills" / "pr-review" / "SKILL.md"
     assert "skills/pr-review/scripts/review_context.py" in _plugin_paths_named(
         pr_review
     )
@@ -629,8 +629,8 @@ def test_a_missing_name_is_caught(text: str):
         "the project's `verify` skill, or `/verify`",
         "an `agentic-workflow` skill",
         "pass a subagent_type of writer",
-        "subagent_type: agentic-workflow:quality-reviewer",
-        "Spawn `writer:writer` and `agentic-workflow:security-reviewer`",
+        "subagent_type: reviewer:quality-reviewer",
+        "Spawn `writer:writer` and `reviewer:security-reviewer`",
         "the `agentic-workflow:plan` skill",
     ],
 )
@@ -735,14 +735,15 @@ def test_anchors_follow_githubs_rules():
 # --- 5. the report headers -----------------------------------------------------
 
 AW = PLUGINS / "agentic-workflow"
-QUALITY_AGENT = AW / "agents" / "quality-reviewer.md"
-SECURITY_AGENT = AW / "agents" / "security-reviewer.md"
-PR_REVIEW = AW / "skills" / "pr-review" / "SKILL.md"
+REVIEWER = PLUGINS / "reviewer"
+QUALITY_AGENT = REVIEWER / "agents" / "quality-reviewer.md"
+SECURITY_AGENT = REVIEWER / "agents" / "security-reviewer.md"
+PR_REVIEW = REVIEWER / "skills" / "pr-review" / "SKILL.md"
 FIX_REVIEW = AW / "skills" / "fix-review" / "SKILL.md"
 RETRO = AW / "skills" / "retro" / "SKILL.md"
 AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
 BUILD = AW / "skills" / "build" / "SKILL.md"
-COVERAGE = AW / "templates" / "check_review_coverage.sh"
+COVERAGE = REVIEWER / "templates" / "check_review_coverage.sh"
 
 # The machine contract between the reviewers and what reads their reports
 # (pr-review/SKILL.md, "Post the reports"): each line, who writes it, and who
@@ -805,10 +806,66 @@ def test_each_report_opens_with_its_header_and_is_posted_verbatim():
     assert 'marker="Reviewed head: ${head_sha}"' in script
 
 
+def test_the_coverage_workflow_runs_the_script_the_reviewer_ships():
+    """A project adopts the two templates as a pair: the workflow lands in
+    .github/workflows/ and runs the script from scripts/, under the name the
+    reviewer ships it as. A renamed script strands the workflow."""
+    workflow = (REVIEWER / "templates" / "review-coverage.yml").read_text()
+    landed = f"scripts/{COVERAGE.name}"
+    assert COVERAGE.is_file()
+    assert f"[ ! -f {landed} ]" in workflow
+    assert f'bash {landed} "$HEAD_SHA"' in workflow
+
+
+def test_the_coverage_workflow_checks_the_branches_it_triggers_on():
+    """`pull_request` filters by `branches`, but `issue_comment` fires for a
+    comment on every PR, so the Resolve step's `case` repeats the list. A
+    branch added to one and not the other is checked on push and not on
+    comment, or the other way round."""
+    workflow = (REVIEWER / "templates" / "review-coverage.yml").read_text()
+    trigger = re.search(r"pull_request:\n\s+branches: \[([^\]]*)\]", workflow)
+    assert trigger, "pull_request.branches is no longer a one-line list"
+    branches = {b.strip().strip("'\"") for b in trigger.group(1).split(",")}
+    case = re.search(r"case [^\n]*baseRefName[^\n]* in\n(.*?)\n\s*esac", workflow, re.S)
+    assert case, "the Resolve step no longer has its baseRefName case"
+    arms = re.findall(r"^\s*([^\s)][^)]*)\)\s*check=true", case.group(1), re.M)
+    assert len(arms) == 1, "expected one `<branches>) check=true ;;` arm"
+    assert {a.strip().strip("'\"") for a in arms[0].split("|")} == branches
+
+
+@pytest.mark.skipif(
+    subprocess.run(["which", "jq"], capture_output=True).returncode != 0,
+    reason="jq is not installed",
+)
+def test_a_not_reviewed_line_keeps_a_report_counting_for_coverage(tmp_path: Path):
+    """pr-review inserts `Not reviewed: <paths>` under `Reviewed by:` when a
+    path was withheld. The coverage check must still find both reports."""
+    head = "a" * 40
+    lines = f"Reviewed head: {head}\nReviewed by: x\nNot reviewed: dist/a.js, logo.png"
+    comments = [
+        {"body": f"# Code quality review\n{lines}\n\n## Blocking issues\nNone."},
+        {"body": f"# Security review verdict\n{lines}\n\nVerdict: PASS"},
+    ]
+    assert "Not reviewed: <paths>" in PR_REVIEW.read_text()
+    file = tmp_path / "comments.json"
+    file.write_text(json.dumps(comments))
+    run = subprocess.run(
+        ["bash", str(COVERAGE), head, str(file)], capture_output=True, text=True
+    )
+    assert run.returncode == 0, run.stderr
+    file.write_text(json.dumps(comments[:1]))
+    run = subprocess.run(
+        ["bash", str(COVERAGE), head, str(file)], capture_output=True, text=True
+    )
+    assert run.returncode == 1, "one half alone must still fail"
+
+
 # --- 6. a team's roles, dependencies and tiers agree ---------------------------
 
 # A team routes work to roles by name (README, "Roles and teams"): its one
-# skill spawns each role's agent, its plugin.json declares the roles as
+# skill spawns each role's agent, or runs one of the role's skills by name in
+# its own session where the agent would need to nest (the reviewer's starts
+# subagents of its own), its plugin.json declares the roles as
 # `dependencies` so that installing the team installs them, and it names the
 # tier each spawn runs at. Three names for the same plan, and nothing at run
 # time checks that they agree: a role spawned but not declared is missing
@@ -959,12 +1016,13 @@ def team_routing_problems(
         for role, ref in found.items()
         if role not in declared
     ]
-    problems += [
-        f"declares the role `{dep}` in `dependencies`, but its skill never spawns it"
-        for dep in declared
-        if categories.get(dep) == "role" and dep not in spawned
-    ]
     run = _plugins_run(text)
+    problems += [
+        f"declares the role `{dep}` in `dependencies`, but its skill never spawns "
+        f"it or runs one of its skills by name"
+        for dep in declared
+        if categories.get(dep) == "role" and dep not in spawned | run
+    ]
     problems += [
         f"declares the team `{dep}` in `dependencies`, but its skill never runs "
         f"one of its skills by name (the `{dep}:<skill>` skill, or `/{dep}:<skill>`)"
@@ -1173,7 +1231,8 @@ def test_a_bare_name_that_is_another_plugins_agent_says_whose(tmp_path: Path):
         "spawns `quality-reviewer`, read as `quality-reviewer:quality-reviewer`, "
         "but there is no plugins/quality-reviewer/agents/quality-reviewer.md; "
         "`quality-reviewer` is an agent of `workflow`",
-        "declares the role `checker` in `dependencies`, but its skill never spawns it",
+        "declares the role `checker` in `dependencies`, but its skill never spawns "
+        "it or runs one of its skills by name",
     ]
 
 
@@ -1190,8 +1249,22 @@ def test_a_declared_role_the_team_never_spawns_fails(tmp_path: Path):
         tmp_path, ["coder", "checker", "scribe"], roles=("coder", "checker", "scribe")
     )
     assert _sample_problems(team) == [
-        "declares the role `scribe` in `dependencies`, but its skill never spawns it"
+        "declares the role `scribe` in `dependencies`, but its skill never spawns "
+        "it or runs one of its skills by name"
     ]
+
+
+def test_a_team_that_runs_a_roles_skill_in_its_own_session_passes(tmp_path: Path):
+    """A role whose agent starts subagents of its own (the reviewer's) needs
+    nesting; a team that must not depend on it runs the role's skill in its
+    own session instead, which routes the work to that role just the same."""
+    team = _sample_team(
+        tmp_path,
+        ["coder", "checker", "scribe"],
+        SAMPLE_SKILL + "4. Run the `scribe:note` skill in this session.\n",
+        roles=("coder", "checker", "scribe"),
+    )
+    assert _sample_problems(team) == []
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,8 @@ its tier's model and effort explicitly (`AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`): the
 planner on the planning recommendation and effort, the builder on the chunk
 file's `Build model:` and the coding effort, the fixer on the fix-review
-recommendation and effort; the `pr-review` skill passes the reviewers theirs.
+recommendation and effort; the `reviewer:pr-review` skill passes the
+reviewers theirs.
 Each is a capability, mapped to a model through the Providers table's column
 for this harness. Never rely on a sub-skill to switch models. A model the
 session cannot spawn takes the table's **Fallback** rule — one capability
@@ -24,8 +25,8 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
 
 - **Three terminal states at every stage — proceed, fix, or escalate.**
   Never grind, never merge over a real-looking blocker.
-- **A review that failed to run is not a verdict.** After the `pr-review`
-  skill's one re-spawn, escalate; never substitute your own review (you hold
+- **A review that failed to run is not a verdict.** After the
+  `reviewer:pr-review` skill's one re-spawn, escalate; never substitute your own review (you hold
   the builder's context) and never re-push to retry.
 - **One push per review round.** Fix every blocking issue, verify, push once,
   re-review.
@@ -73,8 +74,8 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
    resume into, and the half-built branch is the human's to inspect. Then
    `subscribe_pr_activity` for out-of-band wakeups — a human comment, a CI
    failure — if it is available; the loop below does not depend on it.
-5. **Review loop.** Run the `pr-review` skill (with the chunk file's `Review
-   model:` if it has one). Classify:
+5. **Review loop.** Run the `reviewer:pr-review` skill (with the chunk file's
+   `Review model:` as `--model`, if it has one). Classify:
    - **Clean** — no blocking issue, security PASS, no unresolved truncation
      marker, and every security-relevant finding **drained**
      (`fix-review` skill, step 1), all for this head → step 6.
@@ -83,7 +84,8 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
      item, or a security-relevant non-blocking finding (`fix-review` skill,
      step 4 defines the class). Spawn a foreground subagent on the
      fix-review model: *run the `fix-review` skill; both reports are on the
-     PR for head `<sha>`.* Verify, commit, push once, back to `pr-review`.
+     PR for head `<sha>`.* Verify, commit, push once, back to
+     `reviewer:pr-review`.
      It is what verifies, files or escalates the security-relevant ones, so
      never route past it to step 6 on the strength of "no blocking issues".
      Equally, a finding it already drained on an earlier head is **not** a

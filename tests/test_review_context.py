@@ -20,7 +20,7 @@ import pytest
 SCRIPT = (
     Path(__file__).resolve().parents[1]
     / "plugins"
-    / "agentic-workflow"
+    / "reviewer"
     / "skills"
     / "pr-review"
     / "scripts"
@@ -332,8 +332,9 @@ def test_build_artifacts_never_reach_a_reviewer(repo: Path, tmp_path: Path):
     assert rc.changed_paths(rc.name_status_z(repo, base)) == ["keep.py"]
     assert result.file_count == 1
     for rel in ("dist/", "build/", "coverage/", "notebook.ipynb"):
-        assert rel not in listed
         assert rel not in diff
+        # Named, though: kept out of the diff is not kept out of sight.
+        assert f"[EXCLUDED — A\t{rel}" in listed
 
 
 def test_a_path_git_cannot_diff_is_marked_not_dropped(repo: Path, tmp_path: Path):
@@ -880,7 +881,8 @@ def test_the_worktree_root_is_resolved_from_a_subdirectory(repo: Path, tmp_path:
     diff = (tmp_path / "ctx" / "quality" / "pr.diff").read_text()
     assert "web/routers/x.py" in listed
     assert "x = 1" in diff, "a subdirectory run must still diff the real paths"
-    assert "dist/" not in listed, "excludes must hold from a subdirectory too"
+    assert "dist/" not in diff, "excludes must hold from a subdirectory too"
+    assert "[EXCLUDED — A\tdist/bundle.js:" in listed
 
 
 def test_main_aborts_on_an_out_dir_holding_foreign_files(repo: Path, tmp_path: Path):
@@ -1401,3 +1403,148 @@ def test_the_generated_marker_shares_no_token_with_the_others():
     assert "PROCESS ARTIFACT" not in generated
     for other in (rc.TRUNCATION_MARKER, rc.UNAVAILABLE_MARKER, rc.OMISSION_MARKER):
         assert "GENERATED" not in other
+
+
+# --- paths no reviewer sees: excluded, binary, or blanked by an attribute ----
+
+
+def test_a_diff_attribute_in_the_head_cannot_blank_a_text_file(
+    repo: Path, tmp_path: Path
+):
+    # The head ships its own .gitattributes: `-diff` makes git print only
+    # "Binary files ... differ" for a text file, with no marker of its own.
+    _commit(repo, {"src/x.py": "def f():\n    return 1\n"}, "seed")
+    _commit(
+        repo,
+        {
+            ".gitattributes": "src/x.py -diff\n",
+            "src/x.py": "def f():\n    return eval(input())\n",
+        },
+        "blank it",
+    )
+    security, security_diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[1])
+    assert "return eval(input())" in security_diff, "the security reviewer reads it"
+    assert security.diffed_as_text == ["src/x.py"]
+    assert security.not_shown == []
+
+    quality, quality_diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    assert "Binary files" in quality_diff
+    assert "[BINARY — src/x.py" in quality_diff
+    assert quality.not_shown == ["src/x.py"]
+    summary = rc.report([quality, security])
+    assert "  not shown (binary or -diff): src/x.py" in summary
+    assert "  diffed as text over a -diff attribute: src/x.py" in summary
+
+
+def test_a_whole_tree_diff_attribute_cannot_blank_the_security_diff(
+    repo: Path, tmp_path: Path
+):
+    _commit(
+        repo,
+        {".gitattributes": "* binary\n", "keep.py": "print('changed')\n"},
+        "blank everything",
+    )
+    security, diff = _build(repo, tmp_path / "ctx", rc.VARIANTS[1])
+    assert "+print('changed')" in diff
+    assert "+* binary" in diff, "the attributes file itself stays reviewable"
+    assert security.not_shown == []
+
+
+def test_real_binary_content_is_listed_never_spent_from_the_budget(
+    repo: Path, tmp_path: Path
+):
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0" + b"\xff" * 4_000)
+    (repo / "keep.py").write_text("print('changed')\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "binary")
+    for variant in rc.VARIANTS:
+        result, diff = _build(repo, tmp_path / "ctx", variant)
+        assert result.not_shown == ["logo.png"]
+        assert result.diffed_as_text == []
+        assert "[BINARY — logo.png" in diff
+        assert len(diff.encode()) < 1_000, "no binary bytes reach a reviewer"
+
+
+def test_a_textconv_driver_the_head_names_never_runs(repo: Path, tmp_path: Path):
+    # The attribute comes from the head; the command from the machine's config.
+    # Pairing them would run a converter over someone else's file.
+    _git(repo, "config", "diff.conv.textconv", "sed -e s/^/CONVERTED:/")
+    _commit(repo, {".gitattributes": "*.py diff=conv\n"}, "driver")
+    _commit(repo, {"keep.py": "print('changed')\n"}, "edit")
+    for variant in rc.VARIANTS:
+        _, diff = _build(repo, tmp_path / "ctx", variant)
+        assert "+print('changed')" in diff
+        assert "CONVERTED" not in diff
+
+
+def test_an_excluded_path_is_listed_and_named_never_dropped(repo: Path, tmp_path: Path):
+    _commit(
+        repo,
+        {
+            "dist/bundle.js": "generated\n",
+            "nb/x.ipynb": '{"cells": []}\n',
+            "keep.py": "print('changed')\n",
+        },
+        "artifacts",
+    )
+    out = tmp_path / "ctx"
+    results = [_build(repo, out, variant)[0] for variant in rc.VARIANTS]
+    for result in results:
+        assert result.excluded == ["dist/bundle.js", "nb/x.ipynb"]
+        listed = (result.directory / "changed-files.txt").read_text()
+        for path in result.excluded:
+            assert f"[EXCLUDED — A\t{path}:" in listed
+        assert "dist/bundle.js" not in (result.directory / "pr.diff").read_text()
+    listings = [(r.directory / "changed-files.txt").read_bytes() for r in results]
+    assert listings[0] == listings[1]
+    summary = rc.report(results)
+    assert "  excluded:  dist/bundle.js" in summary
+    assert "  excluded:  nb/x.ipynb" in summary
+    assert "2 excluded" in summary
+
+
+def test_an_excluded_path_with_a_newline_stays_on_its_marker_line(
+    repo: Path, tmp_path: Path
+):
+    _commit(repo, {"dist/odd\nname.js": "x\n", "keep.py": "y = 1\n"}, "odd")
+    result, _ = _build(repo, tmp_path / "ctx", rc.VARIANTS[0])
+    listed = (result.directory / "changed-files.txt").read_text().splitlines()
+    assert [line for line in listed if "odd" in line] == [
+        rc.EXCLUDED_MARKER.format(status="A", path='"dist/odd\\nname.js"').rstrip()
+    ]
+
+
+def test_main_fails_naming_the_paths_when_only_excluded_paths_changed(
+    repo: Path, tmp_path: Path, capsys
+):
+    _commit(repo, {"dist/bundle.js": "generated\n"}, "artifact only")
+    code = rc.main(
+        [
+            "--out-dir",
+            str(tmp_path / "ctx"),
+            "--repo",
+            str(repo),
+            "--merge-base",
+            _rev(repo, "HEAD~1"),
+        ]
+    )
+    assert code == 1
+    assert "dist/bundle.js" in capsys.readouterr().err
+
+
+def test_the_new_markers_share_no_token_with_the_others():
+    excluded = rc.EXCLUDED_MARKER.format(status="A", path="dist/a.js")
+    binary = rc.BINARY_MARKER.format(path="a.png")
+    others = (
+        rc.TRUNCATION_MARKER,
+        rc.UNAVAILABLE_MARKER,
+        rc.OMISSION_MARKER,
+        rc.GENERATED_MARKER,
+    )
+    for other in others:
+        assert "EXCLUDED" not in other.upper()
+        assert "BINARY" not in other.upper()
+    for token in ("TRUNCATED", "PROCESS ARTIFACT", "GENERATED", "BINARY"):
+        assert token not in excluded
+    for token in ("TRUNCATED", "PROCESS ARTIFACT", "GENERATED", "EXCLUDED"):
+        assert token not in binary

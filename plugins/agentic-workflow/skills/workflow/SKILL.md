@@ -140,15 +140,14 @@ Then, in order:
 
 3. Install the whole `pr-guards.yml` from
    `${CLAUDE_PLUGIN_ROOT}/templates/pr-guards.yml` to
-   `.github/workflows/pr-guards.yml`, and its two scripts from
-   `${CLAUDE_PLUGIN_ROOT}/templates/check_committed_permission_grants.py` and
-   `${CLAUDE_PLUGIN_ROOT}/templates/check_review_coverage.sh` to
-   `scripts/check_committed_permission_grants.py` and
-   `scripts/check_review_coverage.sh` (the `.sh` one executable; the guard is
-   run as `python3 <path>` and is stdlib-only) — gitleaks on the PR's
-   commits, the committed-permission-grant guard, and review coverage. All
-   three, not only review coverage — the first two are the deterministic
-   floor under everything the agents do. This workflow and these two scripts
+   `.github/workflows/pr-guards.yml`, and its script from
+   `${CLAUDE_PLUGIN_ROOT}/templates/check_committed_permission_grants.py` to
+   `scripts/check_committed_permission_grants.py` (run as `python3 <path>`,
+   stdlib-only) — gitleaks on the PR's commits and the
+   committed-permission-grant guard, the deterministic floor under
+   everything the agents do. Review coverage is the `reviewer` plugin's
+   template now: tell the user to adopt it as that plugin's README says,
+   since this workflow reviews every head. This workflow and this script
    are committed to the project, never regenerated from the plugin at review
    time: GitHub Actions runs against the project's own checkout, not the
    plugin's.

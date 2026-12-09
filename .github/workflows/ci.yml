@@ -64,14 +64,15 @@ jobs:
 
       # shellcheck comes with the ubuntu-latest image, unpinned, so its
       # version moves with the image rather than through Dependabot. The
-      # coverage script is copied into every consuming project by
-      # `workflow init`.
-      - run: shellcheck --version && shellcheck plugins/agentic-workflow/templates/check_review_coverage.sh
+      # coverage script is copied into every project that adopts the
+      # reviewer's review-coverage template.
+      - run: shellcheck --version && shellcheck plugins/reviewer/templates/check_review_coverage.sh
 
-      # Includes the pr-guards template, which every consuming project copies
-      # into its own .github/workflows/. actionlint runs shellcheck on each
-      # `run:` block as well.
-      - run: actionlint .github/workflows/*.yml plugins/agentic-workflow/templates/pr-guards.yml
+      # Includes the workflow templates a consuming project copies into its
+      # own .github/workflows/: pr-guards from `workflow init`, and the
+      # reviewer's review-coverage. actionlint runs shellcheck on each `run:`
+      # block as well.
+      - run: actionlint .github/workflows/*.yml plugins/agentic-workflow/templates/pr-guards.yml plugins/reviewer/templates/review-coverage.yml
 
   validate-plugins:
     name: Plugin validate
