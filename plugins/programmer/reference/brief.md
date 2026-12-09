@@ -77,7 +77,7 @@ goal and nothing else; the programmer writes the rest.
 | `<feature> <chunk>` | A chunk (section 3) |
 | Free text | The goal |
 | An issue link or number | The goal, from the issue's title and body. The PR says `Closes #<n>` for it. In a managed project, a `chunk` or `feature` issue is never read this way (section 3) |
-| A path to a file | A brief. `build` plans whatever it lacks. In a managed project, a path under `docs/features/*/chunks/` is its chunk (section 3) |
+| A path to a file | A task source, as an issue is: `plan` writes the brief from it. This working tree's own brief file is completed instead. In a managed project, a path under `docs/features/*/chunks/` is its chunk (section 3) |
 | Nothing | `build` builds the brief file already there, and `plan` completes it (sections 2 and 4). With none: attended, ask; otherwise stop |
 
 **An issue supplies the goal and nothing else**: what the gap is, and where.
@@ -165,8 +165,8 @@ managed project and it closes an issue labelled `chunk`, even when its
 description also has a `## Task brief`, and says so. Every chunk PR carries that `Closes #<n>`, so this
 needs no new rule; a test on the diff would miss a chunk whose file a
 plan-only PR merged. All this decides is where a finding is recorded. **The
-team never reads the class off a description**, which anyone with write
-access can edit: it decides from its own state file, which records the
+team never reads the class off a description**, which its author and
+anyone with write access can edit: it decides from its own state file, which records the
 feature and the chunk, and tells the fixer it spawns.
 
 ## 4. Where things live

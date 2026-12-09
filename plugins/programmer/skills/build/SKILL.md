@@ -35,16 +35,19 @@ commit and the report.
    (`git status --porcelain --untracked-files=no` is empty). Otherwise stop
    and list them; never stash or discard them. An untracked file is no
    stop: leave it alone, and never sweep it in with a blanket add — this
-   build stages the files it wrote, by name. The one untracked file it
-   commits is the chunk file it is building, when `plan` wrote it and
-   nobody committed it: it goes in with the build's commit.
+   build stages the files it wrote, by name. The chunk file it is building
+   is no stop, tracked or not (`plan` overwrites a previous plan): it goes
+   in with the build's commit.
 3. **A brief to build.** A chunk's file
    `docs/features/<feature>/chunks/<n>-*.md`, when it exists, has no `[?]`,
    Invariants populated or literally `None — <why>`, and a `Build model:`
    line; otherwise stop and say what is missing: `plan` resolves it. Any
    other brief needs a Goal, a Verify line, an empty `## Open questions`
-   (absent counts as empty) and, when full, its full sections. A task with
-   no brief, or a brief short of these, is planned first, here, by the `plan`
+   (absent counts as empty) and, when full, its full sections. A file given
+   by path that is neither a chunk file of this project nor this working
+   tree's brief file is a task source, never built as it stands (`plan`'s
+   "The input", rule 4). A task with no brief, or a brief short of these, is
+   planned first, here, by the `plan`
    skill in `--auto` mode, its gates included: a short brief at this skill's
    floor, whatever `plan`'s tier line says, and a full one (a chunk's always
    is) on the planning floor — below it, stop and say to run `plan` there. A
@@ -165,9 +168,10 @@ This skill never runs `handoff` and never runs a review.
      sections step 2 wrote, then `## Task brief` holding the brief file
      whole (its `#` title line dropped, its `##` headings written as `###`),
      then `Closes #<n>` when its `Source:` is an issue. It closes that one
-     issue at most: rewrite any other closing keyword before an issue
-     reference in the pasted text (`closes`, `fixes`, `resolves`, in any
-     form) as `Refs #<m>`. Then delete the brief file. With no remote or no
+     issue at most: rewrite any other closing keyword (`closes`, `fixes`,
+     `resolves`, in any form) in the pasted text as `Refs`, whatever form
+     of issue reference it stands before — `#<m>`, `owner/repo#<m>` or a
+     full issue URL, every form GitHub closes on. Then delete the brief file. With no remote or no
      GitHub, open no PR and keep the file: the report gives its path and
      carries the brief.
    - **Either way**, write the description to a file in the git directory
