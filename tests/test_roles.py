@@ -301,7 +301,7 @@ def test_every_role_meets_the_definition(name: str):
 def test_the_programming_team_is_listed_as_a_team():
     """With no team listed, the test below would run on nothing and pytest
     would report it as skipped, which reads as a pass."""
-    assert _plugins_of("team") == ["programming-team"]
+    assert "programming-team" in _plugins_of("team")
 
 
 @pytest.mark.parametrize("name", _plugins_of("team"))

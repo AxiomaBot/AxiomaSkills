@@ -86,13 +86,25 @@ project or anywhere else, and needs nothing but the two roles above.
 
 A run records where it is in `programming_team_state.md`, inside the git
 directory, so nothing is added to your working tree. It holds the PR, the
-branch, whether the task is a chunk, the review round, and the
+branch, the task as you typed it, whether it is a chunk, the review round,
+and the
 security-relevant findings that were recorded and not fixed. Run the command
-again with no task and the team picks the run up: it reviews the current
-head again, since it never takes a verdict from a PR comment.
+again with no task, or with the same task typed the same way, and the team
+picks the run up: it reviews the current head again, since it never takes a
+verdict from a PR comment.
+
+A run that stopped at "clean and ready" on an open PR keeps the file, so
+`/programming-team:run --merge` can still merge that PR. Start a different
+task in the same working tree and that ends: the team says which PR the
+earlier run left and how it stands, with any findings it recorded, deletes
+the file and starts the new task. The earlier PR is then yours to merge. A
+run that stopped anywhere else is unfinished, and a different task is
+refused until you finish it or delete the file.
 
 The file is written when the PR opens. A run that stops before that leaves
-no state file: start it again from the top.
+no state file: start it again from the top. A chunk then stops at the
+branch the earlier run left, which is yours to inspect; any other task is
+planned and built again on a new branch.
 
 ## One step at a time
 

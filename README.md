@@ -330,7 +330,9 @@ Every new plugin is a role or a team. Both start the same way:
    runs in its own session as the `<role>:<skill>` skill, and a team it calls
    by its skill, as the `<team>:<skill>` skill or `/<team>:<skill>`.
 2. List those roles and teams under `dependencies` in `plugin.json`, by
-   plugin name.
+   plugin name. A role the team uses only when it is installed, as
+   `programming-team` uses the project manager for a chunk, is not listed,
+   and the skill must say what it does without it.
 3. `pytest -q`. `tests/test_roles.py` fails a team with more or fewer than one
    skill, an agent of its own, no dependencies, or a dependency that is not a
    role or a team in this marketplace. `tests/test_structure.py` fails a team

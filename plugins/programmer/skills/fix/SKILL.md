@@ -210,4 +210,5 @@ behind a green `review-coverage`, which only proves a comment exists.
    step; the security-relevant findings you recorded, and where (a deferred
    issue by number, or the PR description); the reports you did not act on,
    and whose they were; lint and test results. Name a credential or personal
-   data, never write it. Do not commit unless asked.
+   data, never write it. Do not commit unless asked. When asked to commit,
+   stage the files you changed by name, never with a blanket add.

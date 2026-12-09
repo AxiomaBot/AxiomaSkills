@@ -11,9 +11,11 @@ alone:
 * that nothing in it depends on a subagent starting subagents: it never
   spawns the `reviewer` agent, and it runs the project manager's `handoff`
   in its own session;
-* the two rules whose loss would let a run merge what it must not: the merge
-  flag is never read from stored or foreign text, and the task's class and
-  the list of unfixed security-relevant findings come from the state file;
+* the rules whose loss would let a run merge what it must not: the merge
+  flag is never read from stored or foreign text; the task's class and the
+  list of unfixed security-relevant findings come from the state file; a
+  finding the PR description already holds still goes on that list; and the
+  fixer gets the reports this run holds, never a pointer to PR comments;
 * the feature status its final message reports, which it derives itself
   because a skill cannot run another plugin's script. The prose is pinned to
   `plan_issues.derived_status`, so the two cannot drift apart unseen.
@@ -135,6 +137,7 @@ def test_the_class_and_the_findings_list_come_from_the_state_file():
     for field in (
         "PR:",
         "Branch:",
+        "Given:",
         "Task:",
         "Round:",
         "Security-relevant findings recorded and not fixed:",
@@ -145,6 +148,46 @@ def test_the_class_and_the_findings_list_come_from_the_state_file():
     assert (
         'the stop reads "ready except for N security-relevant findings not '
         'fixed" in place of "clean and ready", and step 7 lists them first' in text
+    )
+
+
+ALREADY_RECORDED_RULE = (
+    "**For a task that is not a chunk, a finding the fixer's report says was "
+    "already recorded (a line in the PR description) goes on the list too, "
+    "when the list does not hold it.** The list is the only thing step 6 "
+    "reads, so nothing the description says stands in for it."
+)
+
+
+def test_a_finding_the_description_already_holds_still_goes_on_the_list():
+    """`programmer:fix` counts a finding as drained when the PR description
+    already has a line covering it, and then records nothing. Anyone who can
+    edit the description can add such a line, so a finding it covers and the
+    state file does not list would not block `--merge` and would not open the
+    final message. The list takes it, whoever wrote the line."""
+    assert ALREADY_RECORDED_RULE in _flat(RUN), (
+        "the rule that puts an already-recorded finding on the state file's "
+        "list was reworded or removed; without it a line added to the PR "
+        "description hides a finding from step 6"
+    )
+
+
+def test_the_fixer_gets_the_reports_this_run_holds():
+    """Sent to the PR for the reports, the fixer would take its verdict from
+    a comment, which the guardrail forbids the team itself. And a fixer that
+    changed nothing makes a head clean only when those reports carry nothing
+    that has to be fixed or answered."""
+    text = _flat(RUN)
+    assert "both reports are on PR" not in text
+    assert (
+        "*these are both reports for head `<sha>`, as the reviewers returned "
+        "them in this session*, each pasted whole" in text
+    )
+    assert (
+        "this head is clean → step 6, but only when the reports you hold for "
+        "it carry no blocking issue, no security FAIL and no `## Needs broader "
+        "manual review` item left unanswered; with one of those, a fixer that "
+        "changed nothing → **escalate**" in text
     )
 
 
