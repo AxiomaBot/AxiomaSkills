@@ -493,6 +493,11 @@ project, each `/agentic-workflow:<name>`, are this plugin's now, as
 - `roadmap` → `roadmap`, `handoff` → `handoff`, `retro` → `retro` and
   `progress` → `progress`: the same names, under this plugin.
 
+The check's last line now reads `layout check: …`, where it read
+`workflow check: …`, and a project with no review-coverage job gets
+`, 1 note(s)` on a passing run: `layout check: OK, 1 note(s)`. Anything
+that matched the old line, a CI step or a script, needs updating.
+
 ### Upgrading from `agentic-workflow` 0.7 or earlier
 
 `agentic-workflow` 0.8.0 moved the plan into issues, and this plugin does

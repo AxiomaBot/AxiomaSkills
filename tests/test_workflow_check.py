@@ -199,6 +199,14 @@ def test_the_bundled_fixture_passes():
     assert _findings(FIXTURE) == []
 
 
+def test_the_bundled_fixture_has_only_the_review_coverage_note():
+    """`fixture/README.md` promises `layout check: OK, 1 note(s)`, and says
+    which note: the fixture has no `.github/workflows/`."""
+    report = wc.run(FIXTURE, plan=_plan(FIXTURE))
+    assert report.notes == [f".github/workflows: note: {wc.REVIEW_COVERAGE_NOTE}"]
+    assert "`layout check: OK, 1 note(s)`" in (FIXTURE / "README.md").read_text()
+
+
 def test_cli_exit_status(project: Path, capsys):
     args = ["--root", str(project), "--issues", str(project / "issues.json")]
     assert wc.main(args) == 0
@@ -300,10 +308,44 @@ def test_a_workflow_that_cannot_be_read_is_skipped(project: Path, monkeypatch):
     assert len(_notes(project)) == 1
 
 
+def test_a_key_nested_deeper_under_a_job_does_not_count(project: Path):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  test:\n    runs-on: x\n    steps:\n"
+        "      - uses: some/action@v1\n        with:\n"
+        "          review-coverage: true\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_a_key_inside_a_run_block_does_not_count(project: Path):
+    _write(
+        project,
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  test:\n    runs-on: x\n    steps:\n"
+        "      - run: |\n          cat <<EOF\n          review-coverage:\n"
+        "          EOF\n",
+    )
+    assert len(_notes(project)) == 1
+
+
+def test_job_ids_are_the_keys_at_the_first_indent_under_jobs():
+    workflow = (
+        "on:\n  push:\n    review-coverage:\n"
+        "jobs:\n  # a comment first\n\n  build:  # trailing\n    runs-on: x\n"
+        "    review-coverage:\n  review-coverage:\n    runs-on: x\n"
+        "env:\n  review-coverage: 1\n"
+    )
+    assert wc.job_ids(workflow) == ["build", "review-coverage"]
+    assert wc.job_ids("on: push\n") == []
+
+
 def test_the_reviewer_template_is_a_review_coverage_job():
-    """The pattern must find the job in the file the note tells you to copy."""
+    """The check must find the job in the file the note tells you to copy."""
     template = REPO / "plugins" / "reviewer" / "templates" / "review-coverage.yml"
-    assert wc.REVIEW_COVERAGE_JOB.search(template.read_text(encoding="utf-8"))
+    ids = wc.job_ids(template.read_text(encoding="utf-8"))
+    assert wc.REVIEW_COVERAGE_JOB_ID in ids
 
 
 # --- layout and sections -------------------------------------------------------

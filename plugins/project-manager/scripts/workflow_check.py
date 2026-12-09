@@ -930,12 +930,49 @@ def check_weak_spots(root: Path, report: Report) -> None:
         )
 
 
-REVIEW_COVERAGE_JOB = re.compile(r"^[ \t]+review-coverage:[ \t]*(#.*)?$", re.M)
+REVIEW_COVERAGE_JOB_ID = "review-coverage"
 """The job id of the ``reviewer`` plugin's ``review-coverage.yml`` (and of the
-job an older ``pr-guards.yml`` template carried)."""
+job an older ``pr-guards.yml`` template carried). Matched by id, so a project
+that renamed the job keeps the note."""
+
+_WORKFLOW_JOBS = re.compile(r"^jobs:[ \t]*(#.*)?$")
+_JOB_ID_LINE = re.compile(r"([A-Za-z0-9_-]+):[ \t]*(#.*)?$")
+
+
+def job_ids(workflow: str) -> list[str]:
+    """The job ids of a workflow file, read by its layout, not a YAML parser.
+
+    The ids are the keys directly under the column-0 ``jobs:`` line: the
+    indent of the first line after it that is not blank or a comment is the
+    job indent, and an id is a ``<id>:`` line at exactly that indent, up to
+    the next column-0 line. A key nested deeper under a job, or a line inside
+    a ``run: |`` block, is further in and never counts.
+    """
+    ids: list[str] = []
+    lines = iter(workflow.splitlines())
+    for line in lines:
+        if _WORKFLOW_JOBS.match(line):
+            break
+    else:
+        return ids
+    indent: str | None = None
+    for line in lines:
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            continue
+        lead = line[: len(line) - len(stripped)]
+        if not lead:
+            break
+        if indent is None:
+            indent = lead
+        if lead == indent and (match := _JOB_ID_LINE.match(stripped)):
+            ids.append(match.group(1))
+    return ids
+
 
 REVIEW_COVERAGE_NOTE = (
-    "no review-coverage job, so nothing marks a head that nobody reviewed. "
+    "no workflow has a job with the id review-coverage under jobs:, so "
+    "nothing marks a head that nobody reviewed. "
     "Adopt the reviewer plugin's: copy its templates/review-coverage.yml to "
     ".github/workflows/review-coverage.yml and its "
     "templates/check_review_coverage.sh to scripts/check_review_coverage.sh "
@@ -944,7 +981,8 @@ REVIEW_COVERAGE_NOTE = (
 
 
 def check_review_coverage(root: Path, report: Report) -> None:
-    """A note, never a finding, when no workflow has a ``review-coverage`` job.
+    """A note, never a finding, when no workflow has a job whose id, under
+    ``jobs:``, is ``review-coverage`` (see ``job_ids``).
 
     A file that cannot be read is skipped: this looks for a job, and the
     workflows are not this check's to validate.
@@ -958,7 +996,7 @@ def check_review_coverage(root: Path, report: Report) -> None:
                 text = path.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
-            if REVIEW_COVERAGE_JOB.search(text):
+            if REVIEW_COVERAGE_JOB_ID in job_ids(text):
                 return
     report.note(".github/workflows", REVIEW_COVERAGE_NOTE)
 

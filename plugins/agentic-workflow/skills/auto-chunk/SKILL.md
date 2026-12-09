@@ -109,9 +109,12 @@ Target: `$ARGUMENTS` as `<feature> <chunk>`. Empty → ask and stop.
 7. **Finish.** `unsubscribe_pr_activity`; delete the state file. One
    message: the chunk is merged and its issue closed with it (check, and say
    so if GitHub left it open); which boxes are ticked and which not, and
-   why; the feature status now: read its feature issue after the merge with
-   `gh api "repos/{owner}/{repo}/issues/<n>"` and report its `status:` label
-   and how many of its chunk issues are closed (`sub_issues_summary`);
+   why; the feature status now, derived after the merge: list the feature
+   issue's sub-issues with
+   `gh api --paginate "repos/{owner}/{repo}/issues/<n>/sub_issues"` and
+   count only those labelled `chunk` and not closed as not planned
+   (`state_reason` `not_planned`) — none closed is the `status:` label as it
+   stands, some closed is `building`, all closed is `built`;
    what to manual-test at the named checkpoint
    and that signing it off, marking the feature `done` and tagging are theirs;
    the plan assumptions worth a glance; anything escalated along the way.

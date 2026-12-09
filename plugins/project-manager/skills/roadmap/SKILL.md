@@ -235,5 +235,5 @@ paragraph.
    (`review_context.py` → `OMIT_PATTERNS`), and an issue is in no diff at
    all. So a decision you want a reviewer's eyes on belongs in the feature
    file, not only in a chunk file or an issue.
-   Next: `/programmer:plan <feature> <chunk>`, or
-   `/agentic-workflow:auto-chunk <feature> <chunk>`.
+   Next: `/programmer:plan <feature> <chunk>`, or, where a team plugin that
+   runs a chunk end to end is installed, that team's command.

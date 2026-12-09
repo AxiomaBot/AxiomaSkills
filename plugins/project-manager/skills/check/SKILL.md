@@ -41,8 +41,9 @@ What a pass does **not** mean: these are checks on the layout and on the
 shape of what the files claim, not on the behaviour they describe. A
 `dark-ship` line passes when it names a non-UI code reference — not because
 anything confirmed that gate exists, is reached on every path, or defaults
-off. No note about review coverage means a job with that id exists, not that
-it is required or working. Read a clean run as "nothing structural is
+off. No note about review coverage means a workflow has a job with the id
+`review-coverage` under `jobs:`, not that it is required or working; a job
+renamed to anything else keeps the note. Read a clean run as "nothing structural is
 missing", never as evidence that a control holds.
 
 `check` writes nothing, and fixing a finding is a separate, ordinary edit

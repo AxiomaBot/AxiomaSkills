@@ -62,13 +62,13 @@ has nothing that isn't in the issues or those files.
 
 2. **Write the words.** These are the only judgment in this skill, and every
    fact in them has to come from a file you just read:
-   - `--headline`: one sentence of current state, in plain words, around
+   - The headline: one sentence of current state, in plain words, around
      70 characters at most. Name the last thing that finished and the
      distance left, e.g. *"Burn-in gate cleared. Seven features to
      go-live."* Invent nothing, and don't cheerlead.
-   - `--summary`: one to three sentences covering what just finished, what
+   - The summary: one to three sentences covering what just finished, what
      is next, and what that next item waits on.
-   - `--note <slug>=<text>`, **at most three**: facts the page can't show
+   - Notes, each `<slug>=<text>`, **at most three**: facts the page can't show
      otherwise, such as a verdict, a measured number against its limit, or a
      condition attached to a sign-off. Copy each one from the file that
      records it (an ADR, a `manual_tests.md` result). A note is optional.
@@ -80,20 +80,26 @@ has nothing that isn't in the issues or those files.
    ```bash
    python3 ${CLAUDE_PLUGIN_ROOT}/scripts/progress.py \
      --root . --out <path> [--target <slug>] \
-     --headline '<headline>' --summary '<summary>' [--note '<slug>=<text>' ...]
+     --headline-file <dir>/headline.txt --summary-file <dir>/summary.txt \
+     [--note-file <dir>/note-1.txt ...]
    ```
 
+   - **Text you wrote or copied never goes on the command line.** Write the
+     headline, the summary and each note (one `<slug>=<text>` per file) to
+     its own file in a temporary directory outside the repository, with your
+     file-writing tool, not the shell, and pass the files. The script reads
+     them as text, so nothing in them, quotes, `$(…)` or backticks, can
+     reach a shell. `--headline`, `--summary` and `--note` still take the
+     text directly, for a person typing it; don't use them here.
    - Put `<path>` in the session's scratchpad or temp directory, **never
      inside the repository**, unless the user names a path. A generated page
      in the tree is an untracked file for the next skill to trip over.
    - Add `--fragment` when the page will be published through a tool that
      wraps it in its own document skeleton (an HTML artifact tool does).
      Without it the file is a complete document to open in a browser.
-   - Quote each argument for the shell. A headline with an apostrophe
-     inside single quotes breaks the command.
-   - Exit 2 means a bad argument, no `roadmap.md`, or issues that could not
-     be read, and the message names it. Fix the argument; never edit the
-     project to fit the script. If GitHub cannot be reached, say so and
+   - Exit 2 means a bad argument, a file that could not be read, no
+     `roadmap.md`, or issues that could not be read, and the message names
+     it. Fix the argument; never edit the project to fit the script. If GitHub cannot be reached, say so and
      stop: there is no page without the issues.
 
 4. **Hand it over.** If this session has a tool that publishes an HTML page
