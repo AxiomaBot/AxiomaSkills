@@ -47,6 +47,9 @@ are in `${CLAUDE_PLUGIN_ROOT}/reference/brief.md` (sections 1 and 4).
      feature folder are a mistyped chunk, never a goal: list the feature
      folders and stop (attended, ask). A feature with no
      folder needs `roadmap detail` first.
+   - Two words whose first names a feature folder are read as a chunk even
+     when meant as a goal: write a goal as a sentence, or quote it. A bare
+     number is an issue, never a chunk's `<n>`.
 
    Every other input, and every input in a plain repo, is **not a chunk**:
    free text is the goal; an issue is the goal, read from its title and body;

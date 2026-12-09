@@ -49,10 +49,14 @@ commit and the report.
    floor, whatever `plan`'s tier line says, and a full one (a chunk's always
    is) on the planning floor — below it, stop and say to run `plan` there. A
    `[?]` left → nothing is built.
-4. **The branch.** A chunk on `main`: `git checkout -b feat/<feature>-<n>-<slug> origin/main`.
-   Any other task on the default branch: `git checkout -b <type>/<slug>`,
-   the commit type and a few words of the goal, unless the project has its
-   own convention; a branch the person is already on is kept. Write it on
+4. **The branch.** A chunk on `main`: `git fetch origin main`, then
+   `git checkout -b feat/<feature>-<n>-<slug> origin/main`. Any other task
+   on the default branch: where the repo has a remote,
+   `git fetch origin <default>`, then
+   `git checkout -b <type>/<slug> origin/<default>`; with no remote, branch
+   from the local default branch. `<type>/<slug>` is the commit type and a
+   few words of the goal, unless the project has its own convention. A
+   branch the person is already on is kept. Write it on
    the brief file's `Branch:` line. On a resume, a `Branch:` naming another
    branch than the current one is a stop, naming both.
 
@@ -166,6 +170,10 @@ This skill never runs `handoff` and never runs a review.
      form) as `Refs #<m>`. Then delete the brief file. With no remote or no
      GitHub, open no PR and keep the file: the report gives its path and
      carries the brief.
+   - **Either way**, write the description to a file in the git directory
+     and pass it with `gh pr create --body-file`, never inline in the
+     command: it quotes text that may come from an issue or a file, full of
+     backticks.
 
    End the report with `Next:` the PR; for a chunk, run `handoff`, push and
    mark it ready; then run `/reviewer:pr-review`, or, where this session has

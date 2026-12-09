@@ -5,8 +5,8 @@ brief's fields, where each thing lives, the report every task ends with, and
 which rules hold for any task and which only for a chunk of a managed
 project. The `programmer` skills carry their own rules; this file is the
 reference they, a team and the project manager point at, and the record of
-the decisions behind them. Section 1 is also the programmer's role card's
-Input.
+the decisions behind them. The programmer's role card points to section 1
+for its Input.
 
 - **A managed project** is a repo the project manager has set up: a roadmap,
   a folder per feature, a file per chunk, issues that track them.
@@ -161,8 +161,8 @@ none of them. So a task that is not a chunk is handled the same way in a
 managed project as in a plain repo, and "managed" below means a chunk.
 
 **An attended `fix` reads an open PR as a chunk's** when the repo is a
-managed project, the description has no `## Task brief`, and it closes an
-issue labelled `chunk`. Every chunk PR carries that `Closes #<n>`, so this
+managed project and it closes an issue labelled `chunk`, even when its
+description also has a `## Task brief`, and says so. Every chunk PR carries that `Closes #<n>`, so this
 needs no new rule; a test on the diff would miss a chunk whose file a
 plan-only PR merged. All this decides is where a finding is recorded. **The
 team never reads the class off a description**, which anyone with write
@@ -174,7 +174,7 @@ feature and the chunk, and tells the fixer it spawns.
 | | A chunk | Any other task |
 |---|---------|----------------|
 | Brief | `docs/features/<feature>/chunks/<n>-<slug>.md`, committed with the chunk | `$(git rev-parse --git-dir)/task_brief.md`: inside the git directory, never in the worktree, never committed |
-| Branch | `feat/<feature>-<n>-<slug>` from `origin/main` | `<type>/<slug>` from the default branch: the commit type (`fix`, `feat`, `docs`, …) and a few words of the goal. `build` keeps a branch the person is already on, and a project's own convention wins |
+| Branch | `feat/<feature>-<n>-<slug>` from `origin/main` | `<type>/<slug>` from `origin/<default>` after a fetch, or the local default branch with no remote: the commit type (`fix`, `feat`, `docs`, …) and a few words of the goal. `build` keeps a branch the person is already on, and a project's own convention wins |
 | PR description | What it does, the chunk it lands, the invariants it satisfies, the `Closes #<n>` lines | The report's three sections, then `## Task brief` holding the brief file whole (its `#` title line dropped, its `##` headings written as `###`), then `Closes #<n>` when its `Source:` is an issue |
 | Out-of-scope find | A deferred issue ([`issues.md`](issues.md)) | One line under `## Found, not done`, in the report and the PR description. Nothing is filed unless a person asks (D2) |
 | Resume | The team's state file in the git directory: PR, branch, feature, chunk | The same file: PR and branch. By then the brief is in the PR description |

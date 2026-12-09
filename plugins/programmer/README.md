@@ -86,7 +86,8 @@ review" item as answered, only when the comment's author is the session's
 own login or the repository's owner, a member or a collaborator. `MEMBER` and
 `COLLABORATOR` do not prove write access: that is enough for a private
 repository whose commenters are all trusted, and a project with outside
-contributors needs a narrower list.
+contributors needs a narrower list. It can name one in its `AGENTS.md`;
+then that list holds, in `fix` and in the project's review-coverage job.
 
 ## Model
 

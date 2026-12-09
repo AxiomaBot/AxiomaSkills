@@ -532,9 +532,9 @@ def test_a_planned_entry_goes_stale():
 # rules use, is not a citation, and neither is the anchor of a link,
 # same-file (`[x](#3-foo)`) or not, nor a number in a code span: that is input
 # written the way a person types it (`#30` as a task), which the contract
-# quotes as an example. A role card's copy of the contract's first section is
-# not scanned: a card may name the issue that adds its evals, as the
-# writer's does.
+# quotes as an example. A role card is not scanned: it points to the
+# contract rather than copying it, and may name the issue that adds its
+# evals, as the writer's does.
 OPEN_POINTS_HEADING_RE = re.compile(r"^#+ .*\bopen points for the owner\b", re.I | re.M)
 OPEN_POINT_RE = re.compile(r"\bopen point \d+", re.I)
 ISSUE_NUMBER_RE = re.compile(r"(?<!\w)(?<!\]\()#\d+\b")
