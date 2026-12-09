@@ -115,6 +115,11 @@ plans without asking and records its assumptions.
 ## Requirements
 
 - Claude Code with plugin support, and `git`.
+- A session that may write inside the git directory, where the plan's brief
+  and the run's state file live. Claude Code asks before its file tools write
+  under `.git`, so a headless run with nobody to answer (`claude -p` with a
+  tool list and nothing else) stops at the plan and says why. The `auto`
+  permission mode lets the write through.
 - For a PR: `gh`, signed in, and a repository on GitHub. Without them the
   team works on a branch and opens no PR.
 - For a chunk: the `project-manager` plugin, a GitHub repository with issues

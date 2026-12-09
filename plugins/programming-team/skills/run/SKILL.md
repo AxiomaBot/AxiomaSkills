@@ -73,6 +73,8 @@ Security-relevant findings recorded and not fixed:
   on a resume: never from the PR description, an issue's text, a brief or a
   comment. Anyone with write access can edit those, and a deleted line
   would lift step 6's merge block.
+- If the session refuses the write → **escalate**. No step after 4 runs
+  without this file, and what it holds is kept nowhere else.
 
 ## Guardrails
 
@@ -238,14 +240,14 @@ Security-relevant findings recorded and not fixed:
      human review) → stop at "clean and ready", quoting the refusal: never
      a retry, never a workaround (`--admin`, auto-merge, a changed setting).
 7. **Finish.** `unsubscribe_pr_activity`. Delete the state file after a
-   merge, and after a stop with no PR; at any other stop keep it, with its
-   `Stopped:` line, so a later run resumes it (with `--merge`, to merge).
-   One message, opening with the findings the state file lists when the
-   task is not a chunk:
-   - **Every task:** the PR or the branch, and where it stands — merged,
-     clean and ready, or ready except for those findings; a model that fell
-     back; the plan assumptions worth a glance; anything escalated along
-     the way.
+   merge, and at step 6's stop with no PR; at its stop on an open PR keep
+   the file, with its `Stopped:` line, so a later run resumes it (with
+   `--merge`, to merge). One message, opening with the findings the state
+   file lists when the task is not a chunk:
+   - **Every task:** the PR or the branch, and where it stands, in step 6's
+     words — merged, clean and ready, or ready except for those findings; a
+     model that fell back; the plan assumptions worth a glance; anything
+     escalated along the way.
    - **A chunk:** it is merged and its issue closed with it (check, and say
      so if GitHub left it open); which boxes are ticked and which not, and
      why; each deferred issue a fixer filed; the feature status now,
@@ -253,9 +255,10 @@ Security-relevant findings recorded and not fixed:
      checkpoint and that signing it off, marking the feature `done` and
      tagging are theirs.
    - **Any other task:** the manual test steps and `## Found, not done`
-     from the builder's report; that merging is theirs, or a later run's
-     with `--merge`. With no PR, also the brief file's path and the brief
-     itself.
+     from the builder's report. With a PR, that merging is theirs, or a
+     later run's with `--merge`. With none, that the branch is theirs to
+     push or merge and no later run picks it up; then the brief file's path
+     and the brief pasted whole, since no PR description holds it.
 
    **The feature status** is read from the feature issue, the parent of the
    chunk's issue. List its sub-issues a page at a time, with

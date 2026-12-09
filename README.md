@@ -326,8 +326,9 @@ Every new plugin is a role or a team. Both start the same way:
 ### Adding a team
 
 1. Write its one skill, the orchestrator, under `skills/<skill>/SKILL.md`. It
-   names the role agents it spawns as `<role>:<role>`, and a team it calls by
-   its skill, as the `<team>:<skill>` skill or `/<team>:<skill>`.
+   names the role agents it spawns as `<role>:<role>`, a role whose skill it
+   runs in its own session as the `<role>:<skill>` skill, and a team it calls
+   by its skill, as the `<team>:<skill>` skill or `/<team>:<skill>`.
 2. List those roles and teams under `dependencies` in `plugin.json`, by
    plugin name.
 3. `pytest -q`. `tests/test_roles.py` fails a team with more or fewer than one
