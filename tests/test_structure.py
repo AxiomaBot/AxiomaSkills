@@ -806,6 +806,17 @@ def test_each_report_opens_with_its_header_and_is_posted_verbatim():
     assert 'marker="Reviewed head: ${head_sha}"' in script
 
 
+def test_the_coverage_workflow_runs_the_script_the_reviewer_ships():
+    """A project adopts the two templates as a pair: the workflow lands in
+    .github/workflows/ and runs the script from scripts/, under the name the
+    reviewer ships it as. A renamed script strands the workflow."""
+    workflow = (REVIEWER / "templates" / "review-coverage.yml").read_text()
+    landed = f"scripts/{COVERAGE.name}"
+    assert COVERAGE.is_file()
+    assert f"[ ! -f {landed} ]" in workflow
+    assert f'bash {landed} "$HEAD_SHA"' in workflow
+
+
 # --- 6. a team's roles, dependencies and tiers agree ---------------------------
 
 # A team routes work to roles by name (README, "Roles and teams"): its one

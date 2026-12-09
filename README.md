@@ -22,7 +22,6 @@ forces a version bump on the others.
 ```shell
 claude plugin marketplace add AxiomaBot/AxiomaSkills
 claude plugin install agentic-workflow@axioma-skills
-claude plugin install reviewer@axioma-skills    # agentic-workflow runs its reviews
 ```
 
 Adding a marketplace enables nothing on its own — the install is always a

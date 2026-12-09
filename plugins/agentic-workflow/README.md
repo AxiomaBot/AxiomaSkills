@@ -165,11 +165,12 @@ smoke-testing it against the repo's `fixture/`.
 ```shell
 claude plugin marketplace add AxiomaBot/AxiomaSkills
 claude plugin install agentic-workflow@axioma-skills
-claude plugin install reviewer@axioma-skills
 ```
 
-The reviews are the `reviewer` plugin's, so install it too. Add `--scope user` to make it available in every repo on the machine; the
-default records it against the current project. Adding a marketplace enables
+The reviews are the `reviewer` plugin's, which this plugin declares as a
+dependency, so the install brings it too. Add `--scope user` to make it
+available in every repo on the machine; the default records it against the
+current project. Adding a marketplace enables
 nothing on its own — the install is always a separate step. A private
 repository works as a marketplace as long as the machine's git credentials can
 clone it.
@@ -505,8 +506,8 @@ The reviews are the [`reviewer`](../reviewer/README.md) plugin's, which this
 workflow runs as `/reviewer:pr-review`: two fresh, diff-only subagents,
 `quality-reviewer` and `security-reviewer`, that see no chunk file and no
 statement of intent, and whose reports are posted on the PR with
-`Reviewed head: <sha>` and `Reviewed by: <model>` under the H1. Install it
-next to this plugin. Its README covers what the reviewers see, generated
+`Reviewed head: <sha>` and `Reviewed by: <model>` under the H1. This plugin
+declares it as a dependency. Its README covers what the reviewers see, generated
 output declared in `.gitattributes`, and the models they run on.
 
 Their report headers — `# Code quality review` and `# Security review

@@ -31,8 +31,7 @@ jobs:
   secret-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
-    # pull_request-only: needs the actual diff, which issue_comment doesn't carry.
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false
     steps:
       - name: Checkout (full history for the PR range)
         uses: actions/checkout@v7
@@ -69,9 +68,7 @@ jobs:
   no-committed-permission-grants:
     name: No committed permission grants
     runs-on: ubuntu-latest
-    # pull_request-only: it must inspect the PR's head tree, and an
-    # issue_comment checkout lands on the default branch instead.
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false
     steps:
       # A shallow checkout is enough: the guard inspects the PR's own tree and
       # compares against nothing, so it needs no history and no base ref.

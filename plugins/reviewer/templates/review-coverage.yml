@@ -13,8 +13,10 @@ name: Review coverage
 #
 # To adopt it, copy this file to .github/workflows/review-coverage.yml and
 # templates/check_review_coverage.sh to scripts/check_review_coverage.sh
-# (executable). It runs on PRs into main; add any other branch your PRs
-# target to `branches` below.
+# (executable). It checks PRs into main. To cover PRs into another branch,
+# add it in both places this file lists branches: `branches` under
+# `pull_request` below, and the `case` in the "Resolve" step, which keeps a
+# comment on a PR into any other branch from being checked.
 
 on:
   pull_request:
@@ -34,9 +36,9 @@ permissions:
 concurrency:
   # issue_comment carries no `pull_request` object — only `issue.number` (the
   # PR, addressed as an issue). Falls back to whichever the trigger provides.
-  # A newer run for the same PR cancels an older one: both check the PR's
-  # current head, and the newer one has seen more comments.
-  group: review-coverage-${{ github.event.pull_request.number || github.event.issue.number }}
+  # Keyed on event_name too: without it, any comment on the PR would cancel an
+  # in-flight `pull_request` run and leave a "cancelled" check behind it.
+  group: review-coverage-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
@@ -61,7 +63,12 @@ jobs:
       # for this — a pull_request event points at a synthetic merge ref, and
       # an issue_comment event points at the default branch's tip, not the
       # PR's — so `gh pr view` is the source of truth for both.
-      - name: Resolve PR head SHA and draft status
+      #
+      # `check` is false for a draft, and for a PR into a branch this file
+      # does not cover: `pull_request` filters by `branches`, but
+      # `issue_comment` fires for a comment on every PR. Keep the `case`
+      # below equal to `branches` above.
+      - name: Resolve PR head SHA, draft status and base
         id: pr
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
@@ -72,10 +79,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          info="$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft)"
+          info="$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft,baseRefName)"
+          check=false
+          if [ "$(jq -r '.isDraft' <<<"$info")" != "true" ]; then
+            case "$(jq -r '.baseRefName' <<<"$info")" in
+              main) check=true ;;
+            esac
+          fi
           {
             echo "head_sha=$(jq -r '.headRefOid' <<<"$info")"
-            echo "is_draft=$(jq -r '.isDraft' <<<"$info")"
+            echo "check=$check"
             echo "pr_number=$PR_NUMBER"
           } >> "$GITHUB_OUTPUT"
 
@@ -104,6 +117,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       # Never interpolate a comment body into a shell command — fetch the raw
       # comments as JSON and let jq (structured, not string-substituted) do
@@ -117,7 +131,7 @@ jobs:
       # `MEMBER`/`COLLABORATOR`, never `OWNER`, so this accepts all three; a
       # project with outside contributors needs a narrower list.
       - name: Fetch accepted-author PR comments
-        if: steps.pr.outputs.is_draft != 'true'
+        if: steps.pr.outputs.check == 'true'
         env:
           PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
         run: |
@@ -128,7 +142,7 @@ jobs:
 
       - name: Check both reviews are posted for the current head
         id: check
-        if: steps.pr.outputs.is_draft != 'true'
+        if: steps.pr.outputs.check == 'true'
         continue-on-error: true
         env:
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
@@ -163,7 +177,7 @@ jobs:
       # this job's own status only needs to reflect "did the check attempt
       # run to completion," which it did by the time this line is reached.
       - name: Report the check against the PR's actual head SHA
-        if: steps.pr.outputs.is_draft != 'true'
+        if: steps.pr.outputs.check == 'true'
         env:
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           CONCLUSION: ${{ steps.check.outcome == 'success' && 'success' || 'failure' }}

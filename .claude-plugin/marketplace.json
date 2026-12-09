@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "agentic-workflow",
-      "description": "Per-feature, trunk-based agentic build workflow: roadmap and chunk planning, unattended build, fresh diff-only PR review (quality + security), and a retro that defaults to no change.",
+      "description": "Per-feature, trunk-based agentic build workflow: roadmap and chunk planning, unattended build, a review loop on the reviewer plugin's PR reviews, and a retro that defaults to no change.",
       "source": "./plugins/agentic-workflow"
     },
     {
