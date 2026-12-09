@@ -591,6 +591,14 @@ regenerated from the plugin**: GitHub Actions runs against your checkout, not
 this one, and that deterministic floor is what sits under everything the
 agents do.
 
+### Moving review coverage to the reviewer plugin
+
+Earlier versions of this template carried a third job, `review-coverage`.
+It is the `reviewer` plugin's now, as its own workflow. A project whose
+`.github/workflows/pr-guards.yml` still has that job deletes it when it adopts
+the reviewer's `review-coverage.yml` (or takes this template whole);
+otherwise two workflows post a check named "Review coverage" for every head.
+
 ### Upgrading the guard from 0.3.0 or earlier
 
 0.3.0 and earlier shipped the permission guard as

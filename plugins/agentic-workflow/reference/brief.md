@@ -296,7 +296,7 @@ it). **removed** is gone, by the decision named.
 | Step 3: run `handoff`; stage its two files by name; commit | managed | — (D4: the project manager's skill, called here) |
 | Step 4: push; open a small, non-draft PR; write the state file; subscribe if available; no resume before this point | any | Also paste the brief and delete its file |
 | Step 4: the body ends with the `Closes #<n>` lines | managed | The description of section 4 |
-| Step 5: review; clean → the merge step; a blocker or anything security-relevant and not drained → one fixer, one push; disputed or infrastructure → escalate; about five rounds → escalate | any | "Drained" as the table above says |
+| Step 5: review; clean → the merge step; a blocker or anything security-relevant and not drained → one fixer, one push; disputed or infrastructure → escalate; about five rounds → escalate | any | "Drained" as the table above says. The team runs the `reviewer:pr-review` skill in its own session, as `auto-chunk` does today, and never spawns the `reviewer` agent: that agent starts the two reviewers itself, so it would need a subagent to start subagents, while the skill starts them one layer down at any setting |
 | Step 5: pass the chunk file's `Review model:` to the review | any | The caller reads the line; the reviewers never see the brief (D3) |
 | Step 6: CI green and both verdicts clean for the same head, nothing left unverified; wait for CI with `send_later` | any | This is "clean and ready" |
 | Step 7: unsubscribe; delete the state file; report the assumptions and anything escalated | any | |

@@ -24,6 +24,15 @@ Attended, through `/reviewer:pr-review`, it asks when a branch has several
 open PRs or no base can be found. Delegated to the `reviewer` agent, it cannot
 ask: it stops and says what is missing.
 
+Delegating to the `reviewer` agent needs a session that lets a subagent start
+subagents, since the agent starts the two reviewers. Claude Code allows that
+by default; this rests on that documented default and has not been tested
+here. Where it is off, the agent returns at once, saying no review ran, and
+the review is run with `/reviewer:pr-review` from the main session. A team
+that must not depend on it runs the `reviewer:pr-review` skill in its own
+session, which starts the two reviewers one layer down and works at any
+nesting setting.
+
 ## Returns
 
 For each reviewer that ran, its report: `# Code quality review` (blocking

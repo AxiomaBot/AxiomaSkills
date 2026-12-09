@@ -128,7 +128,11 @@ The skill runs in the main session and spawns roles as subagents. The roles it
 needs are declared as `dependencies` in its `plugin.json`, so installing the
 team installs them. Claude Code lets subagents nest three layers below the
 main conversation by default, which is enough for a team that is itself called
-by another team.
+by another team. A role whose agent starts subagents of its own is the
+exception: the `reviewer` agent starts two reviewers, so it works only where
+nesting is on. A team that must not depend on that runs the role's skill
+(`reviewer:pr-review`) in its own session instead, which starts the reviewers
+one layer down at any setting.
 
 **Nothing is shared between plugins at run time.** A skill can read files only
 from its own plugin (`${CLAUDE_PLUGIN_ROOT}`), and there is no `core` plugin.

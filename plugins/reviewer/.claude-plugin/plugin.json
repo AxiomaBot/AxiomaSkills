@@ -1,6 +1,6 @@
 {
   "name": "reviewer",
-  "description": "A role that reviews a change for code quality and security with two fresh subagents that see only the diff. Works on any PR, posting both reports on it, or on a branch with no PR, returning them in the conversation; either reviewer can run alone. Run it with /reviewer:pr-review or delegate to the reviewer agent. Reads a project's AGENTS.md review rules and docs/weak-spots.md when present.",
+  "description": "A role that reviews a change for code quality and security with two fresh subagents that see only the diff. Works on any PR, posting both reports on it, or on a branch with no PR, returning them in the conversation; either reviewer can run alone. Run it with /reviewer:pr-review from the main session; delegating to the reviewer agent works only where a subagent may start subagents, which Claude Code allows by default. Reads a project's AGENTS.md review rules and docs/weak-spots.md when present.",
   "version": "0.1.0",
   "author": {
     "name": "AxiomaBot"

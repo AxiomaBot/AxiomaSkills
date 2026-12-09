@@ -37,6 +37,16 @@ Use the reviewer agent: --branch feature-x --base main --only security.
 A subagent cannot ask, so where the skill would ask (several open PRs, no
 base) the agent stops and says what is missing.
 
+The delegated form needs a session that lets a subagent start subagents: the
+`reviewer` agent starts the two reviewers itself. Claude Code allows that by
+default, and this path rests on that documented default; it has not been
+tested here. Where nesting is off or its depth limit is reached, the agent
+checks before doing anything else and returns at once, saying no review ran
+and that this is not a verdict; run `/reviewer:pr-review` from the main
+session instead. An orchestrating skill, such as a team's, should not depend
+on nesting at all: it runs the `reviewer:pr-review` skill in its own session,
+which starts the two reviewers one layer down and works at any setting.
+
 Run it after a PR opens and again after every push. A head whose report
 carries a blocking issue, a security FAIL, a "needs broader manual review"
 item or a security-relevant finding has a next step; the report names it.
@@ -86,7 +96,18 @@ marketplace's table kept byte for byte equal by this repo's tests.
 
 It runs nothing from the checkout under review: no install, no build, no
 test, no hook. The context script runs on plain `python3` from the plugin,
-and git is the only thing that reads the head.
+and git is the only thing that reads the head. The head's own
+`.gitattributes` can still steer git, so the review worktree is checked out
+with `GIT_LFS_SKIP_SMUDGE=1` (git-lfs would otherwise download objects from
+wherever the head's `.lfsconfig` points), and the script diffs with no
+external diff driver and no textconv. A `-diff` or `binary` attribute cannot
+hide a text file from the security reviewer: the script re-diffs it as text.
+
+Some changed paths reach no reviewer: process artifacts, build output and
+notebooks (`dist/`, `build/`, `coverage/`, `*.ipynb`), and files git shows
+only as binary. Each is named in `changed-files.txt`, in the skill's report,
+and on a `Not reviewed: <paths>` line under `Reviewed by:` in the report it
+was withheld from.
 
 The report headers — `# Code quality review` and `# Security review verdict`,
 with the `Reviewed head:` and `Reviewed by:` lines — are a machine contract.
@@ -133,3 +154,8 @@ reviewed with `--only` stays red until the other half is posted. The job
 checks out the base branch and never the PR head, and the first PR that adds
 it fails once, since the script is not on the base branch yet. Both files are
 committed to the project and never regenerated from the plugin.
+
+A project that already has a `review-coverage` job in its
+`.github/workflows/pr-guards.yml` (the `agentic-workflow` plugin's template
+carried one until this plugin took it over) deletes that job when it adopts this
+workflow; otherwise two workflows post a check named "Review coverage".
