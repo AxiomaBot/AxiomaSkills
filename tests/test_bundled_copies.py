@@ -10,7 +10,9 @@ Three kinds of duplication are unavoidable here and one is not:
 * A role reads only its own plugin's files (README, "Roles and teams"), so a
   role whose skills read the tier table ships its own copy of
   `reference/models.md`, held byte for byte equal to the source by the same
-  test as the guard.
+  test as the guard. The programmer also ships its own `plan_issues.py`, held
+  the same way, and `reference/issues.md`, held equal but for the one line
+  that gives the script's path in the plugin that ships it.
 * `fixture/` is a real consuming project, so it legitimately holds its own
   copy of what `init` wrote into it -- the two fixed sections of
   `templates/agents-sections.md` that never vary by project (`## Weak spots`
@@ -42,7 +44,10 @@ MODELS_REFERENCE = PLUGIN / "reference" / "models.md"
 TABLE_FINGERPRINT = "| security review | everyday | frontier |"
 
 # Each role's own copy of the tier table, held equal to the source below.
-TABLE_COPIES = ("plugins/reviewer/reference/models.md",)
+TABLE_COPIES = (
+    "plugins/programmer/reference/models.md",
+    "plugins/reviewer/reference/models.md",
+)
 
 # Where the tier table may legitimately appear: its source and those copies.
 TABLE_HOMES = {"plugins/agentic-workflow/reference/models.md", *TABLE_COPIES}
@@ -107,6 +112,10 @@ def _table_tiers(text: str) -> tuple[str, ...]:
             "plugins/agentic-workflow/templates/check_committed_permission_grants.py",
         ),
         *(("plugins/agentic-workflow/reference/models.md", c) for c in TABLE_COPIES),
+        (
+            "plugins/agentic-workflow/skills/workflow/scripts/plan_issues.py",
+            "plugins/programmer/scripts/plan_issues.py",
+        ),
     ],
 )
 def test_each_copy_is_byte_for_byte_its_source(ours: str, shipped: str):
@@ -115,6 +124,37 @@ def test_each_copy_is_byte_for_byte_its_source(ours: str, shipped: str):
     assert ship.exists(), f"{shipped} is missing"
     assert run.read_bytes() == ship.read_bytes(), (
         f"{ours} and {shipped} have drifted; apply the edit to both"
+    )
+
+
+# A copy that differs from its source by exactly one path: where the script it
+# names lives in the plugin that ships the copy. Each pair is (in the source,
+# in the copy), and the source must hold it exactly once, so the pin cannot
+# pass by replacing nothing.
+REWRITTEN_COPIES = [
+    (
+        "plugins/agentic-workflow/reference/issues.md",
+        "plugins/programmer/reference/issues.md",
+        (
+            "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/plan_issues.py",
+            "${CLAUDE_PLUGIN_ROOT}/scripts/plan_issues.py",
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("ours", "shipped", "path"), REWRITTEN_COPIES, ids=[c[1] for c in REWRITTEN_COPIES]
+)
+def test_each_rewritten_copy_is_its_source_but_for_one_path(
+    ours: str, shipped: str, path: tuple[str, str]
+):
+    source = (REPO / ours).read_text(encoding="utf-8")
+    old, new = path
+    assert source.count(old) == 1, f"{ours} no longer names `{old}` exactly once"
+    assert (REPO / shipped).read_text(encoding="utf-8") == source.replace(old, new), (
+        f"{ours} and {shipped} have drifted; apply the edit to both, keeping "
+        f"`{new}` in the copy"
     )
 
 

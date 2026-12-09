@@ -155,10 +155,11 @@ Then, in order:
 
 ### Templates
 
-The feature file and chunk file templates live at
-`${CLAUDE_PLUGIN_ROOT}/templates/feature.md` and
-`${CLAUDE_PLUGIN_ROOT}/templates/chunk.md`; the `roadmap`, `plan` and
-`handoff` skills point here rather than repeating them.
+The feature file template lives at
+`${CLAUDE_PLUGIN_ROOT}/templates/feature.md`; the `roadmap` and `handoff`
+skills point here rather than repeating it. The chunk file template is the
+`programmer` plugin's: the `programmer:plan` skill writes each chunk file
+from its own copy.
 
 Status values, in order: `idea` → `outlined` → `planned` (folder exists) →
 `building` → `built` (all chunks merged, checkpoint pending) → `done` (the

@@ -10,7 +10,8 @@ install reads, still serves the plugins below until then.
 
 | Plugin | What it is |
 |--------|-----------|
-| [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Nine skills; the reviews are the `reviewer` plugin's. [Operator's manual](plugins/agentic-workflow/README.md) |
+| [`agentic-workflow`](plugins/agentic-workflow/) | An opinionated way to build software with agents: you supply product judgment and manual testing, agents do the planning, coding, reviewing and bookkeeping. Six skills; planning a chunk, building it and fixing its reviews are the `programmer` plugin's, and the reviews are the `reviewer` plugin's. [Operator's manual](plugins/agentic-workflow/README.md) |
+| [`programmer`](plugins/programmer/) | A role that plans, builds and fixes one code change: a chunk of a managed project, or any task in any repo, given in words, as an issue or as a brief. Three skills, `/programmer:plan`, `/programmer:build` and `/programmer:fix`, and one agent that preloads them for when the role is delegated to; a delegated build ends at a tested commit and a report. Never reviews its own work. Reads a project's `AGENTS.md`, architecture doc and `docs/weak-spots.md` when present. [Details](plugins/programmer/README.md) |
 | [`reviewer`](plugins/reviewer/) | A role that reviews a change for code quality and security with two fresh subagents that see only the diff — on any PR, posting both reports, or on a branch with no PR, returning them in the conversation. Either reviewer can run alone. One skill, `/reviewer:pr-review`, the two reviewer agents, and one agent that runs the skill when the role is delegated to. Reads a project's `AGENTS.md` review rules and `docs/weak-spots.md` when present. [Details](plugins/reviewer/README.md) |
 | [`writer`](plugins/writer/) | A role that writes, rewrites or summarises prose in a plain, peer-to-peer voice — evidence records, analysis notes, CV and cover-letter paragraphs, orientation summaries, correspondence. One skill, `/writer:write`, and one agent that preloads it. Reads a project's `writing-style.md` as an override. [Details](plugins/writer/README.md) |
 
@@ -90,8 +91,8 @@ define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
 A command that is this repo's to define and is not built yet goes in its
 `PLANNED`, for the one file that names it, and the entry fails as stale once
 the command's plugin exists. A `brief.md` in any plugin fails if it has an
-open-points section or points into one, and, once the `programmer` plugin
-exists, if it cites an issue by number.
+open-points section or points into one, or cites an issue by number outside
+a code span or a link's anchor.
 Its section 6 holds each team's skill, `dependencies` and tiers together,
 reading tiers only in the phrasings listed there.
 

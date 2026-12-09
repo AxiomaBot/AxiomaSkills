@@ -18,11 +18,12 @@ Six checks:
 * every skill, agent or slash command named in another file's text exists,
   in the phrasings listed at section 3 (a name in some other phrasing is not
   seen). A file that specifies work not done yet may name what that work
-  will create, through `PLANNED`, until it exists; from then on it may not
-  cite an issue by number, and it may never reopen a point its owner settled;
+  will create, through `PLANNED`, until it exists. A contract a plugin
+  ships may not cite an issue by number, nor reopen a point its owner
+  settled;
 * every relative Markdown link, and the heading its anchor names, resolves;
-* the report headers that `fix-review`, `retro` and the review-coverage job
-  read are pinned in one place;
+* the report headers that the programmer's `fix`, `retro` and the
+  review-coverage job read are pinned in one place;
 * a team's skill, its `dependencies` and the models table agree: every role
   it spawns has an agent file and is declared, every declared role is
   spawned, and every tier it names is in the table, in the phrasings listed
@@ -339,16 +340,16 @@ EXTERNAL_AGENTS = {
 }
 
 # Commands that are this repo's to define and do not exist yet, each allowed
-# in one file and only as `/<plugin>:<name>`. The task-brief contract (issue
-# #28) is written before the split it specifies, so it names the commands that
-# issues #30 and #32 create. No other file may run ahead of a plugin, and no
-# other phrasing may. `test_a_planned_name_is_still_only_planned` fails an
-# entry once its plugin exists, under whatever skill names it shipped, so
-# this empties itself as those issues land. From then on the command resolves
-# like any other, or fails as a name that was never built.
+# in one file and only as `/<plugin>:<name>`. The task-brief contract, which
+# the programmer ships, specifies what the team will take over from
+# `auto-chunk`, so it names the command the team will create. No other file
+# may run ahead of a plugin, and no other phrasing may.
+# `test_a_planned_name_is_still_only_planned` fails an entry once its plugin
+# exists, under whatever skill names it shipped, so this empties itself as
+# the plugins land. From then on the command resolves like any other, or
+# fails as a name that was never built.
 PLANNED: dict[str, dict[str, frozenset[str]]] = {
-    "plugins/agentic-workflow/reference/brief.md": {
-        "programmer": frozenset({"fix"}),
+    "plugins/programmer/reference/brief.md": {
         "programming-team": frozenset({"run"}),
     },
 }
@@ -523,70 +524,78 @@ def test_a_planned_entry_goes_stale():
     assert _stale_planned(planned, "nothing of the kind", set())
 
 
-# The contract in `PLANNED` sits in a plugin, so it ships. Two things in it
-# belong to a draft. An open-points section, or a pointer into one, fails at
-# any time: the owner settled those points, and each is now a row of the
-# contract's decisions table. An issue cited by number fails once the
-# `programmer` plugin exists: until then the issues it cites are the work it
-# specifies, and its own first paragraph says the move into that plugin
-# rewords them. This holds the move to it, the same way `PLANNED` empties
-# itself. `#<n>`, the placeholder the contract's own rules use, is not a
-# citation, and neither is the anchor of a link.
+# The contract in `PLANNED` sits in a plugin, so it ships, and three things
+# in it belong to a draft. An open-points section, or a pointer into one: the
+# owner settled those points, and each is now a row of the contract's
+# decisions table. And an issue cited by number: a released file cannot rely
+# on a reader looking an issue up. `#<n>`, the placeholder the contract's own
+# rules use, is not a citation, and neither is the anchor of a link,
+# same-file (`[x](#3-foo)`) or not, nor a number in a code span: that is input
+# written the way a person types it (`#30` as a task), which the contract
+# quotes as an example. A role card is not scanned: it points to the
+# contract rather than copying it, and may name the issue that adds its
+# evals, as the writer's does.
 OPEN_POINTS_HEADING_RE = re.compile(r"^#+ .*\bopen points for the owner\b", re.I | re.M)
 OPEN_POINT_RE = re.compile(r"\bopen point \d+", re.I)
-ISSUE_NUMBER_RE = re.compile(r"(?<!\w)#\d+\b")
+ISSUE_NUMBER_RE = re.compile(r"(?<!\w)(?<!\]\()#\d+\b")
 
 
-def _draft_marks(text: str, *, built: bool) -> list[str]:
-    """What in ``text`` belongs to a draft of a contract. ``built`` says
-    whether the work it specifies has begun, and so whether an issue number
-    counts; empty when it reads as a file a plugin ships."""
+def _draft_marks(text: str) -> list[str]:
+    """What in ``text`` belongs to a draft of a contract; empty when it reads
+    as a file a plugin ships."""
     marks = []
     if OPEN_POINTS_HEADING_RE.search(text):
         marks.append("the section 'Open points for the owner'")
     pointed = sorted({m.lower() for m in OPEN_POINT_RE.findall(text)})
     if pointed:
         marks.append(f"a pointer into that section: {', '.join(pointed)}")
-    cited = sorted(set(ISSUE_NUMBER_RE.findall(text)), key=lambda c: int(c[1:]))
-    if built and cited:
+    prose = CODE_RE.sub("", text)
+    cited = sorted(set(ISSUE_NUMBER_RE.findall(prose)), key=lambda c: int(c[1:]))
+    if cited:
         marks.append(f"an issue cited by number: {', '.join(cited)}")
     return marks
 
 
-def test_a_contract_is_no_draft_once_its_first_plugin_exists():
-    """Every `brief.md` a plugin ships, wherever the file was moved to. The
-    open points are held out from now on; the issue numbers pass until the
-    `programmer` plugin exists."""
-    built = "programmer" in _plugin_names()
+def test_a_shipped_contract_is_no_draft():
+    """Every `brief.md` a plugin ships, wherever the file was moved to, has
+    no open-points section, no pointer into one, and no issue cited by number
+    in its prose. A number in backticks passes on purpose: the contract quotes
+    `#30` as input a person might type, and a code span is where such an
+    example goes. That is also the one way a citation could slip through, so
+    write a real citation in prose, never in a code span."""
+    contracts = _tracked("plugins/*/brief.md")
+    assert contracts, "no plugin ships a brief.md: this test would pass on nothing"
     drafts = {
         _rel(path): marks
-        for path in _tracked("plugins/*/brief.md")
-        if (marks := _draft_marks(path.read_text(), built=built))
+        for path in contracts
+        if (marks := _draft_marks(path.read_text()))
     }
     assert not drafts, (
         f"a task-brief contract reads as a draft: {drafts}. Its open points "
         "were settled, and each is a row of its decisions table: a new "
-        "decision is stated there, never in an open-points section. An "
-        "issue number fails once the `programmer` plugin exists: reword it "
-        "as what that issue built (a released file cannot rely on a reader "
-        "looking an issue up)."
+        "decision is stated there, never in an open-points section. Reword "
+        "an issue number as what that issue built (a released file cannot "
+        "rely on a reader looking an issue up)."
     )
 
 
 def test_the_marks_of_a_draft_are_found():
-    for built in (False, True):
-        assert _draft_marks("## 9. Open points for the owner\n\n| 1 |", built=built)
-        assert _draft_marks("the PR opens as a draft (open point 3)", built=built)
-        # The placeholders the rules themselves use, a link's anchor, and
-        # prose that only uses the words.
-        assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`", built=built)
-        assert not _draft_marks("from free text, issue #n, or a file", built=built)
-        assert not _draft_marks("see [the rules](rules.md#3-what-holds)", built=built)
-        assert not _draft_marks("no open points remain, the owner agreed", built=built)
-    # An issue number is the work still to do, until that work has begun.
-    assert not _draft_marks("the move (#987) rewords it", built=False)
-    assert _draft_marks("the move (#987) rewords it", built=True)
-    assert _draft_marks("issues #987–#989 follow this file", built=True)
+    assert _draft_marks("## 9. Open points for the owner\n\n| 1 |")
+    assert _draft_marks("the PR opens as a draft (open point 3)")
+    assert _draft_marks("the move (#987) rewords it")
+    assert _draft_marks("issues #987–#989 follow this file")
+    # The placeholders the rules themselves use, a link's anchor, an example
+    # in code, and prose that only uses the words.
+    assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`")
+    assert not _draft_marks("from free text, issue #n, or a file")
+    assert not _draft_marks("see [the rules](rules.md#3-what-holds)")
+    assert not _draft_marks("see [section 3](#3-the-kind-of-repo)")
+    assert not _draft_marks("An issue written `#30` is one word")
+    assert not _draft_marks("```\nCloses #12\n```")
+    assert not _draft_marks("no open points remain, the owner agreed")
+    # Neither exemption hides a citation beside it.
+    assert _draft_marks("see [x](#3-foo), done in #987")
+    assert _draft_marks("`#30` was built in #987")
 
 
 @pytest.mark.parametrize(
@@ -622,7 +631,7 @@ def test_a_missing_name_is_caught(text: str):
     [
         "run the `plan` skill",
         "the `roadmap`, `plan` and `handoff` skills",
-        "`/agentic-workflow:plan <feature> <chunk>`",
+        "`/programmer:plan <feature> <chunk>`",
         "`git show origin/main:docs/features/x.md`",
         "see /repo:path in prose",
         "Spawn `quality-reviewer` and `security-reviewer`",
@@ -631,7 +640,7 @@ def test_a_missing_name_is_caught(text: str):
         "pass a subagent_type of writer",
         "subagent_type: reviewer:quality-reviewer",
         "Spawn `writer:writer` and `reviewer:security-reviewer`",
-        "the `agentic-workflow:plan` skill",
+        "the `programmer:plan` skill",
     ],
 )
 def test_an_existing_name_passes(text: str):
@@ -739,10 +748,9 @@ REVIEWER = PLUGINS / "reviewer"
 QUALITY_AGENT = REVIEWER / "agents" / "quality-reviewer.md"
 SECURITY_AGENT = REVIEWER / "agents" / "security-reviewer.md"
 PR_REVIEW = REVIEWER / "skills" / "pr-review" / "SKILL.md"
-FIX_REVIEW = AW / "skills" / "fix-review" / "SKILL.md"
+FIX = PLUGINS / "programmer" / "skills" / "fix" / "SKILL.md"
 RETRO = AW / "skills" / "retro" / "SKILL.md"
 AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
-BUILD = AW / "skills" / "build" / "SKILL.md"
 COVERAGE = REVIEWER / "templates" / "check_review_coverage.sh"
 
 # The machine contract between the reviewers and what reads their reports
@@ -752,20 +760,20 @@ REPORT_CONTRACT: list[tuple[str, list[Path], list[Path]]] = [
     (
         "# Code quality review",
         [QUALITY_AGENT],
-        [PR_REVIEW, FIX_REVIEW, RETRO, COVERAGE],
+        [PR_REVIEW, FIX, RETRO, COVERAGE],
     ),
     (
         "# Security review verdict",
         [SECURITY_AGENT],
-        [PR_REVIEW, FIX_REVIEW, RETRO, COVERAGE],
+        [PR_REVIEW, FIX, RETRO, COVERAGE],
     ),
-    ("Reviewed head:", [PR_REVIEW], [FIX_REVIEW, RETRO, COVERAGE]),
+    ("Reviewed head:", [PR_REVIEW], [FIX, RETRO, COVERAGE]),
     ("Verdict: PASS or FAIL", [SECURITY_AGENT], []),
     ("## Blocking issues", [QUALITY_AGENT, SECURITY_AGENT], []),
     (
         "## Needs broader manual review",
         [SECURITY_AGENT],
-        [PR_REVIEW, FIX_REVIEW, RETRO, AUTO_CHUNK, BUILD],
+        [PR_REVIEW, FIX, RETRO, AUTO_CHUNK],
     ),
 ]
 
@@ -782,7 +790,7 @@ def _flat(path: Path) -> str:
 def test_the_report_headers_agree(line: str, writers: list[Path], readers: list[Path]):
     """Writers carry the line as a line of their output template (pr-review
     inserts `Reviewed head:` under each reviewer's H1); readers name it in
-    their text. `fix-review`, `retro` and the coverage job match on these
+    their text. `fix`, `retro` and the coverage job match on these
     exact strings, so a reworded header strands every reader."""
     for writer in writers:
         assert any(

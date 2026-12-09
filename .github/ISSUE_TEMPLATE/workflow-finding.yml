@@ -64,7 +64,7 @@ body:
         - build (implementation or self-review)
         - quality reviewer
         - security reviewer
-        - fix-review
+        - fix (formerly fix-review)
         - handoff
         - auto-chunk (orchestration)
         - checkpoint (manual tests)

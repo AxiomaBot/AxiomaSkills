@@ -11,8 +11,8 @@ on this harness, are in `AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`. Recommend one capability up for an `init` or
 `refine` with open product questions.
 
-Where the `plan` skill turns one chunk into a build contract, this skill
-develops the plan itself: `roadmap.md` (the direction), the plan's GitHub
+Where the `programmer:plan` skill turns one chunk into a build contract,
+this skill develops the plan itself: `roadmap.md` (the direction), the plan's GitHub
 issues (the feature index: each feature's status, outline and what it waits
 on, its chunks, the backlog) and each `docs/features/<slug>/feature.md`
 (goal, decisions, chunks with specs, the checkpoint). The issue conventions
@@ -105,8 +105,8 @@ The rolling-wave step — run when a feature is about to start, not before.
    interim invariants expire here and must be replaced by a chunk? Fold the
    answers in, asking about anything that is a product call.
 3. **Declare the dependencies and the gate.** `depends-on` lists the chunks
-   of other features this one needs, as `<feature>/<n>`; the `plan` skill
-   refuses to start until each is on `main`. Start from the feature issue's
+   of other features this one needs, as `<feature>/<n>`; the
+   `programmer:plan` skill refuses to start until each is on `main`. Start from the feature issue's
    "blocked by" links: each feature named there becomes the specific chunks
    this one needs from it, and the link to a feature it turns out not to
    need is removed. Two features merge into one

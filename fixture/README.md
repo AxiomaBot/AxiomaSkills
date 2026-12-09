@@ -30,15 +30,15 @@ consuming project prefixes it with whatever its own `AGENTS.md` → Commands
 uses to run Python (`poetry run`, `uv run`, or nothing).
 
 **2. The skill you actually changed.** Open a Claude Code session with its
-working directory set to `fixture/` and this plugin loaded — during
+working directory set to `fixture/` and the plugins loaded — during
 development that is
-`claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow` — then invoke
-the skill by its namespaced name and watch what it writes:
+`claude --plugin-dir /path/to/AxiomaSkills/plugins/agentic-workflow --plugin-dir /path/to/AxiomaSkills/plugins/programmer`
+— then invoke the skill by its namespaced name and watch what it writes:
 
 ```shell
 /agentic-workflow:workflow check
-/agentic-workflow:plan demo-widget 1
-/agentic-workflow:build demo-widget 1
+/programmer:plan demo-widget 1
+/programmer:build demo-widget 1
 ```
 
 `demo-widget`'s chunk 1 is deliberately planned but **not built**:

@@ -56,8 +56,8 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
 
 1. **The feature's PRs.** The chunks from `feature.md`; the merged PR for each
    via the GitHub tooling in this environment (chunk branches are
-   `feat/<feature>-<n>-<slug>`, per the `build` skill). Also the merged PRs in
-   the same window carrying no chunk — plan-only PRs, doc fixes, dependency
+   `feat/<feature>-<n>-<slug>`, per the `programmer:build` skill). Also the
+   merged PRs in the same window carrying no chunk — plan-only PRs, doc fixes, dependency
    bumps, the sign-off. Bound the window by the previous feature's close and
    this feature's sign-off, so the checkpoint's own fixes are inside it.
    **Fail soft:** ask rather than guess — for a PR that will not resolve, for
@@ -83,8 +83,8 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
    bug the human found that both reviews missed — the defects the process as
    it stands does not catch, and the most valuable rows here.
 4. **Human interventions, per chunk.** Escalations from the `auto-chunk`
-   skill, questions the `plan` skill had to ask twice, anything the human
-   fixed by hand.
+   skill, questions the `programmer:plan` skill had to ask twice, anything
+   the human fixed by hand.
 5. **Assumptions that turned out wrong.** Each chunk file's `## Assumptions
    (revisit if wrong)` from an `--auto` plan — which were wrong, and the cost.
 6. **The milestone.** Did the feature ship the observable milestone
