@@ -78,15 +78,24 @@ reviewers.
 Nothing is required. When present, the reviewers read `AGENTS.md` → "Domain
 rules for code review" and "Release model", and `docs/weak-spots.md`; when
 absent they review against the code alone and say so in one line of their
-Summary. The skill reads `AGENTS.md` → Commands for the project's Python and
-`AGENTS.md` → Models for the model table, and otherwise uses `python3` and
+Summary. A diff that changes those files is judged by the rules as they were
+before it, and the change is itself reviewed. The skill reads `AGENTS.md` →
+Models from the base, never from the head under review, and otherwise uses
 its own [`reference/models.md`](reference/models.md), a copy of the
 marketplace's table kept byte for byte equal by this repo's tests.
+
+It runs nothing from the checkout under review: no install, no build, no
+test, no hook. The context script runs on plain `python3` from the plugin,
+and git is the only thing that reads the head.
 
 The report headers — `# Code quality review` and `# Security review verdict`,
 with the `Reviewed head:` and `Reviewed by:` lines — are a machine contract.
 The review-coverage template below reads them, and so do a fixing skill and a
 retro where a project has them. Change a header and you sweep every reader.
+
+A posted report is an audit trail, not an authority. On a repository where
+people outside the project can comment, anyone can post a comment that looks
+like one, so whatever acts on fetched reports must check who wrote them.
 
 ## Model
 
@@ -117,7 +126,9 @@ other. A project that wants that visible can adopt two templates:
 
 The job shows a failed "Review coverage" check on a non-draft PR into `main`
 until the current head has both reports posted by an owner, member or
-collaborator; add any other branch your PRs target to its `branches`. A head
+collaborator. To cover PRs into another branch, add it in both places the
+file lists branches: `on.pull_request.branches`, and the `case` that keeps a
+comment on any other PR from being checked. A head
 reviewed with `--only` stays red until the other half is posted. The job
 checks out the base branch and never the PR head, and the first PR that adds
 it fails once, since the script is not on the base branch yet. Both files are

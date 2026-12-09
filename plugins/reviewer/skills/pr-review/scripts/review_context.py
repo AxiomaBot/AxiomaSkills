@@ -35,7 +35,12 @@ is byte-for-byte what it would be with no declaration at all.
 
 Usage::
 
-    python scripts/review_context.py --out-dir <dir outside the worktree>
+    python3 review_context.py --repo <checkout to review> \\
+        --base-ref <base, e.g. origin/main> --out-dir <dir outside the checkout>
+
+``--repo`` defaults to the current directory and ``--base-ref`` to
+``origin/main``. The skill always passes both, and runs this with plain
+``python3`` from outside the checkout under review.
 """
 
 from __future__ import annotations

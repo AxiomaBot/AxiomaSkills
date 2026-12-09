@@ -11,7 +11,9 @@ quality-review tier's recommended capability and effort, and the security
 reviewer on the security-review tier's (`AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`), each
 capability mapped to a model through the Providers table's column for this
-harness. `--model <m>` raises **both** (or the one that runs) for this run if
+harness. Read `AGENTS.md` → Models from the base (`git show <base>:AGENTS.md`),
+never from the head under review: a head must not pick its own reviewers'
+models. `--model <m>` raises **both** (or the one that runs) for this run if
 `<m>` is at or above each floor — a capability, or a provider's model read as
 its capability. Whether to pass it is the caller's decision: this skill never
 reads a chunk file or a brief to find one. The agent files carry
@@ -35,10 +37,12 @@ compact diff context** is what buys the fresh-eyes property.
 
 It works on any PR, yours or someone else's, and on a branch that has no PR,
 in any repository. Every project file it or the reviewers read is optional:
-`AGENTS.md` → Commands and Models, its Domain rules and Release model, and
-`docs/weak-spots.md`. Without them it runs `python3`, the shipped table, and
-reviews against the code alone. Run it after opening a PR and again after
-**every** push to it.
+`AGENTS.md` → Models, its Domain rules and Release model, and
+`docs/weak-spots.md`. Without them it uses the shipped table and reviews
+against the code alone. It never runs anything from the checkout under
+review — no install, no build, no test, no hook, no project command: the head
+may be someone else's, and only git reads it. Run it after opening a PR and
+again after **every** push to it.
 
 Where this skill says to ask: attended, ask; run by the `reviewer` agent,
 which cannot ask, stop and return what is missing.
@@ -65,7 +69,10 @@ several → ask which.
 
 ## 1. Resolve the target
 
-- **PR form.** `gh pr view <n> --json number,headRefOid,baseRefName`. The
+- **PR form.** A PR URL whose repository is not `origin`'s
+  (`gh repo view --json nameWithOwner`) → refuse it now, saying so: this
+  skill fetches the head from `origin` and posts there.
+  `gh pr view <n> --json number,headRefOid,baseRefName`. The
   head SHA is `headRefOid` and the base is `origin/<baseRefName>`. Run
   `git fetch origin <baseRefName>`, then `git fetch origin pull/<n>/head`, and
   check that `git rev-parse FETCH_HEAD` equals the head SHA. If it does not,
@@ -81,13 +88,14 @@ several → ask which.
   `git status --porcelain` is empty, review there. Otherwise add a detached
   worktree at the head SHA outside the repository
   (`git worktree add --detach <dir> <head SHA>`) and review there. Never
-  check out, stash or reset the person's own worktree.
+  check out, stash or reset the person's own worktree. A worktree you add is
+  removed (`git worktree remove --force <dir>`) on **every** way out of this
+  skill: a stop in step 2 or 3 as much as the end of step 6.
 
 ## 2. Build the compact diff context
 
-Run with the project's own Python (`AGENTS.md` → Commands when it has one —
-e.g. `poetry run python`, `uv run python` — else plain `python3`; the script
-is stdlib-only):
+Run the script with plain `python3`, from outside the review checkout; it is
+stdlib-only, and `--repo` points it at the checkout:
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/pr-review/scripts/review_context.py --repo <review checkout> --base-ref <base> --out-dir <dir outside the repository and the review checkout>
@@ -177,9 +185,8 @@ no follow-up.
 
 ## 6. Report
 
-Remove a review checkout you added in step 1
-(`git worktree remove --force <dir>`), then report. In the local form this
-follows the reports in the same reply.
+Remove a review checkout you added in step 1, then report. In the local form
+this follows the reports in the same reply.
 
 1. Head SHA, and the PR number or "local: <branch> against <base>". Say when
    uncommitted edits were left out.
@@ -189,20 +196,26 @@ follows the reports in the same reply.
    for (`--only quality`)"; and the model it ran on. Name any fallback in
    both, so a run below the recommendation is never silent. A half that was
    not asked for is not a pass: never call a head review-clean on one half.
-4. Truncation: none, or what step 5 concluded. Then, if any, how many and
-   which paths were withheld from the quality diff as declared generated.
-5. Next step: → the `fix-review` skill where the session has it (on a PR it
-   self-fetches both reports; with no PR, hand it the reports above) when
-   either report carries a blocking issue, a security FAIL, a `## Needs
-   broader manual review` item, or a security-relevant non-blocking finding —
-   an auth or authorization gap, a credential or token exposure, injection, a
-   weakened expiry, or a missing bypass test for one of those. Without it,
-   the next step is the person's: name those items for them. Say which of
-   those you saw, since **that is the only thing that drains them** and a
-   reader who takes "no blocking issues" for "done" loses them to this
-   thread. Name the ones a fix or an existing deferred issue has
+4. Truncation: none, or what step 5 concluded.
+5. Withheld paths, each by name: every `omitted:` path in the script's
+   summary (a process artifact — a chunk file, an audit report,
+   `docs/plan.md`), with the words "not reviewed: no reviewer saw its
+   content"; then every path withheld from the quality diff as declared
+   generated, which the security reviewer did see. None → say "none".
+6. Next step, when either report carries a blocking issue, a security FAIL,
+   a `## Needs broader manual review` item, or a security-relevant
+   non-blocking finding — an auth or authorization gap, a credential or
+   token exposure, injection, a weakened expiry, or a missing bypass test
+   for one of those. **Name a fix skill only if this session's list of
+   available skills contains the `fix-review` skill**: then the next step is
+   that skill (on a PR it self-fetches both reports; with no PR, hand it the
+   reports above). If the list does not contain it, name no skill at all:
+   the next step is the person's, so list those items for them. Either way,
+   say which of those you saw, since **that is the only thing that drains
+   them** and a reader who takes "no blocking issues" for "done" loses them
+   to this thread. Name the ones a fix or an existing deferred issue has
    already drained too, and say so — the reviewers are fresh each round and
-   restate those forever, and `fix-review` will stop on a report where
+   restate those forever, and a fix skill stops on a report where
    everything is already drained. Otherwise, with both halves run and no
    unresolved truncation marker, this head is review-clean and a clean head
    is a **stop**: no voluntary pushes.
