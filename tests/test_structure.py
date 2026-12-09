@@ -19,7 +19,7 @@ Six checks:
   in the phrasings listed at section 3 (a name in some other phrasing is not
   seen). A file that specifies work not done yet may name what that work
   will create, through `PLANNED`, until it exists; from then on it may not
-  keep its open points or cite an issue by number;
+  cite an issue by number, and it may never reopen a point its owner settled;
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that `fix-review`, `retro` and the review-coverage job
   read are pinned in one place;
@@ -523,21 +523,24 @@ def test_a_planned_entry_goes_stale():
     assert _stale_planned(planned, "nothing of the kind", set())
 
 
-# The contract in `PLANNED` is written before the work it specifies, so it
-# ends with points the owner has yet to settle, and it cites that work by
-# issue number. It also sits in a plugin, so it ships. Its own first paragraph
-# says the move into the `programmer` plugin clears all of that; this holds
-# the move to it, the same way `PLANNED` empties itself. `#<n>`, the
-# placeholder the contract's own rules use, is not a citation, and neither
-# is the anchor of a link.
+# The contract in `PLANNED` sits in a plugin, so it ships. Two things in it
+# belong to a draft. An open-points section, or a pointer into one, fails at
+# any time: the owner settled those points, and each is now a row of the
+# contract's decisions table. An issue cited by number fails once the
+# `programmer` plugin exists: until then the issues it cites are the work it
+# specifies, and its own first paragraph says the move into that plugin
+# rewords them. This holds the move to it, the same way `PLANNED` empties
+# itself. `#<n>`, the placeholder the contract's own rules use, is not a
+# citation, and neither is the anchor of a link.
 OPEN_POINTS_HEADING_RE = re.compile(r"^#+ .*\bopen points for the owner\b", re.I | re.M)
 OPEN_POINT_RE = re.compile(r"\bopen point \d+", re.I)
 ISSUE_NUMBER_RE = re.compile(r"(?<!\w)#\d+\b")
 
 
-def _draft_marks(text: str) -> list[str]:
-    """What in ``text`` belongs to a contract nobody has built from yet;
-    empty once it reads as a file a plugin ships."""
+def _draft_marks(text: str, *, built: bool) -> list[str]:
+    """What in ``text`` belongs to a draft of a contract. ``built`` says
+    whether the work it specifies has begun, and so whether an issue number
+    counts; empty when it reads as a file a plugin ships."""
     marks = []
     if OPEN_POINTS_HEADING_RE.search(text):
         marks.append("the section 'Open points for the owner'")
@@ -545,42 +548,45 @@ def _draft_marks(text: str) -> list[str]:
     if pointed:
         marks.append(f"a pointer into that section: {', '.join(pointed)}")
     cited = sorted(set(ISSUE_NUMBER_RE.findall(text)), key=lambda c: int(c[1:]))
-    if cited:
+    if built and cited:
         marks.append(f"an issue cited by number: {', '.join(cited)}")
     return marks
 
 
 def test_a_contract_is_no_draft_once_its_first_plugin_exists():
-    """Passes while the `programmer` plugin does not exist. From then on
-    every `brief.md` a plugin ships must have had its open points folded in
-    and its issue numbers reworded, wherever the file was moved to."""
-    if "programmer" not in _plugin_names():
-        return
+    """Every `brief.md` a plugin ships, wherever the file was moved to. The
+    open points are held out from now on; the issue numbers pass until the
+    `programmer` plugin exists."""
+    built = "programmer" in _plugin_names()
     drafts = {
         _rel(path): marks
         for path in _tracked("plugins/*/brief.md")
-        if (marks := _draft_marks(path.read_text()))
+        if (marks := _draft_marks(path.read_text(), built=built))
     }
     assert not drafts, (
-        f"the `programmer` plugin exists, and a contract still reads as a "
-        f"draft: {drafts}. Fold the owner's answers into the sections they "
-        "change, drop the open-points section and every pointer into it, and "
-        "reword each issue number as what that issue built (a released file "
-        "cannot rely on a reader looking an issue up)."
+        f"a task-brief contract reads as a draft: {drafts}. Its open points "
+        "were settled, and each is a row of its decisions table: a new "
+        "decision is stated there, never in an open-points section. An "
+        "issue number fails once the `programmer` plugin exists: reword it "
+        "as what that issue built (a released file cannot rely on a reader "
+        "looking an issue up)."
     )
 
 
 def test_the_marks_of_a_draft_are_found():
-    assert _draft_marks("## 9. Open points for the owner\n\n| 1 | x | y |")
-    assert _draft_marks("the PR opens as a draft (open point 3)")
-    assert _draft_marks("the move (#987) rewords it")
-    assert _draft_marks("issues #987–#989 follow this file")
-    # The placeholders the rules themselves use, a link's anchor, and prose
-    # that only uses the words.
-    assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`")
-    assert not _draft_marks("from free text, issue #n, or a file")
-    assert not _draft_marks("see [the rules](rules.md#3-what-holds)")
-    assert not _draft_marks("no open points remain, and the owner agreed")
+    for built in (False, True):
+        assert _draft_marks("## 9. Open points for the owner\n\n| 1 |", built=built)
+        assert _draft_marks("the PR opens as a draft (open point 3)", built=built)
+        # The placeholders the rules themselves use, a link's anchor, and
+        # prose that only uses the words.
+        assert not _draft_marks("ends with `Closes #<n>`, or `Refs #<m>`", built=built)
+        assert not _draft_marks("from free text, issue #n, or a file", built=built)
+        assert not _draft_marks("see [the rules](rules.md#3-what-holds)", built=built)
+        assert not _draft_marks("no open points remain, the owner agreed", built=built)
+    # An issue number is the work still to do, until that work has begun.
+    assert not _draft_marks("the move (#987) rewords it", built=False)
+    assert _draft_marks("the move (#987) rewords it", built=True)
+    assert _draft_marks("issues #987–#989 follow this file", built=True)
 
 
 @pytest.mark.parametrize(

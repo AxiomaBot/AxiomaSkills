@@ -88,9 +88,9 @@ name written any other way is not seen. A name that is not this repo's to
 define goes in its `EXTERNAL_INVOCABLE` or `EXTERNAL_AGENTS`, with the reason.
 A command that is this repo's to define and is not built yet goes in its
 `PLANNED`, for the one file that names it, and the entry fails as stale once
-the command's plugin exists. Once the `programmer` plugin exists, a
-`brief.md` in any plugin also fails while it keeps its open points for the
-owner or cites an issue by number.
+the command's plugin exists. A `brief.md` in any plugin fails if it has an
+open-points section or points into one, and, once the `programmer` plugin
+exists, if it cites an issue by number.
 Its section 6 holds each team's skill, `dependencies` and tiers together,
 reading tiers only in the phrasings listed there.
 

@@ -4,9 +4,8 @@ The one input the programmer builds from, and what follows from it: which of
 today's rules hold for any task, and which only for a chunk of a managed
 project. Issues #29–#32 follow this file when they move the skills; #30 moves
 it into the `programmer` plugin and copies section 1 into its role card. This
-path ships, so that move also folds the owner's answers to section 7 in,
-drops the section and rewords the issue numbers: a test fails once the
-`programmer` plugin exists and any of them is left.
+path ships, so that move also rewords the issue numbers: a test fails once
+the `programmer` plugin exists and one is left.
 
 - **A managed project** is a repo the project manager has set up: a roadmap,
   a folder per feature, a file per chunk, issues that track them.
@@ -14,19 +13,30 @@ drops the section and rewords the issue numbers: a test fails once the
 - **A chunk** is a task that has a heading in a feature file (section 3).
   Every other task is **not a chunk**, in either kind of repo.
 
-The decisions this rests on, cited as D1–D8, worded per repo as they were
-made. Section 3 applies them per task: "managed project" here reads "a chunk".
+The owner's decisions this rests on, cited as D1–D20.
 
 | | Decision |
 |---|----------|
-| D1 | In a plain repo the brief is a temporary file inside the git directory, never committed, and is pasted into the PR description when the PR opens. In a managed project the chunk file is the brief |
-| D2 | In a plain repo an out-of-scope find goes in the final report and the PR description, and nothing is filed. In a managed project it stays a deferred issue |
+| D1 | For a chunk the chunk file is the brief. For any other task the brief is a temporary file inside the git directory, never committed, and is pasted into the PR description when the PR opens |
+| D2 | For a chunk an out-of-scope find stays a deferred issue. For any other task it goes in the final report and the PR description, and the programmer and the team file nothing on their own; a person may always ask for an issue |
 | D3 | The reviewers never read the brief. They get the diff and no statement of intent |
-| D4 | `handoff` leaves the programmer, which ends every task with a report. Folding that into a feature's files is the project manager's, and the team calls it only in a managed project |
+| D4 | `handoff` leaves the programmer, which ends every task with a report. Folding that into a feature's files is the project manager's, and the team calls it only for a chunk |
 | D5 | The programmer tells the kind of repo by looking, and says which it found. Nobody passes a flag |
 | D6 | Every task is planned, and the plan scales with the task. `build` given a task and no brief plans first, itself |
 | D7 | An attended `build` opens the PR and stops there, telling the person to run the reviewer. It runs no review and no `handoff` |
-| D8 | The team squash-merges in a managed project. In a plain repo it stops at "clean and ready" unless the person passed the merge flag |
+| D8 | The team squash-merges a chunk. On any other task it stops at "clean and ready" unless the person passed the merge flag |
+| D9 | Which rules apply follows the task, not the repo: a task that is not a chunk is handled the same way inside a managed project as in a plain repo |
+| D10 | A brief is short or full by three yes-or-no lines read off the task. No count of lines or files decides it |
+| D11 | The repo test is the presence of `roadmap.md` and `docs/features/`, not a passing check: the programmer cannot run the project manager's script |
+| D12 | `build` plans a short brief at its own floor, and needs the planning floor for a full one |
+| D13 | A task that is not a chunk and is too large for one complete review is not built: the split is proposed, or returned when nobody is there |
+| D14 | Even with the merge flag, the team does not merge over a security-relevant finding that was recorded and not fixed |
+| D15 | A managed project is expected to have the project manager installed. Without it the team stops before building a chunk, and says to install it |
+| D16 | `fix` needs both reports for the head, though the reviewer can run either of its two alone |
+| D17 | There is one brief file per working tree, replaced by the next task |
+| D18 | A task given as an issue ends its PR with `Closes #<n>` |
+| D19 | On a task that is not a chunk, a security-relevant finding recorded and not fixed changes the team's stop to "ready except for N security-relevant findings not fixed", listed first. No issue is filed for it automatically |
+| D20 | An attended `build` of a chunk opens its PR as a draft, so its `Closes #<n>` cannot merge before `handoff` has run. `Next:` says to run `handoff`, push, mark it ready, then run the reviewer |
 
 ## 1. The brief
 
@@ -163,7 +173,7 @@ feature and the chunk, and tells the fixer it spawns.
 | Brief | `docs/features/<feature>/chunks/<n>-<slug>.md`, committed with the chunk | `$(git rev-parse --git-dir)/task_brief.md`: inside the git directory, never in the worktree, never committed |
 | Branch | `feat/<feature>-<n>-<slug>` from `origin/main` | `<type>/<slug>` from the default branch: the commit type (`fix`, `feat`, `docs`, …) and a few words of the goal. `build` keeps a branch the person is already on, and a project's own convention wins |
 | PR description | As today: what it does, the chunk it lands, the invariants it satisfies, the `Closes #<n>` lines | The report's three sections, then `## Task brief` holding the brief file whole (its `#` title line dropped, its `##` headings written as `###`), then `Closes #<n>` when its `Source:` is an issue |
-| Out-of-scope find | A deferred issue ([`issues.md`](issues.md)) | One line under `## Found, not done`, in the report and the PR description. Nothing is filed |
+| Out-of-scope find | A deferred issue ([`issues.md`](issues.md)) | One line under `## Found, not done`, in the report and the PR description. Nothing is filed unless a person asks (D2) |
 | Resume | The team's state file in the git directory: PR, branch, feature, chunk | The same file: PR and branch. By then the brief is in the PR description |
 
 The brief file of a task that is not a chunk (D1):
@@ -247,7 +257,7 @@ it). **removed** is gone, by the decision named.
 | Self-review 1–3: `/code-review --high` until clean; the weak-spots rows and domain rules; every invariant tested, every other guard and test to Build 2's bar, every claim confirmed | any | Files when present |
 | Verify: exercise the Verify line end to end; skip only with no runtime surface | any | |
 | Finish 1: conventional commits unless the project states its own | any | |
-| Finish 2: run `handoff`, commit its edits | removed (D4) | `Next:` says to run it, and an attended chunk's PR stays a draft until it has (open point 12) |
+| Finish 2: run `handoff`, commit its edits | removed (D4) | `Next:` says to run it, and an attended chunk's PR stays a draft until it has (D20) |
 | Finish 3: push; open a small, non-draft PR | any | Attended only (D7), and a chunk's as a draft: its `Closes #<n>` must not merge before `handoff` has run. Delegated, the caller opens it |
 | Finish 3, 5: the body names the chunk and ends with the `Closes #<n>` lines; report the deferred issues filed or set to close | managed | The description and `## Found, not done` of section 4 |
 | Finish 4, 5: run `pr-review`; report both verdicts and route to `fix-review` or to a stop | removed (D7) | `Next:` says to run the reviewer. The unreviewed head is guarded only where the project installed `templates/pr-guards.yml` and the PR is into `main`, the one branch that file triggers on: its review-coverage job shows a failed check on a non-draft PR until the head has both review comments. Anywhere else, a default branch that is not `main` included, there is only the `Next:` line |
@@ -297,7 +307,7 @@ it). **removed** is gone, by the decision named.
 
 | Rule today | Class | Any other task, or note |
 |------------|-------|-------------------------|
-| Intro: once per chunk, before the PR opens, so the bookkeeping is in the diff the reviewers see | managed | Changed by D7 for an attended `build`: after the PR opens, as a draft, and pushed before it is marked ready and reviewed (open point 12). The team still runs it before it opens the PR |
+| Intro: once per chunk, before the PR opens, so the bookkeeping is in the diff the reviewers see | managed | Changed by D7 for an attended `build`: after the PR opens, as a draft, and pushed before it is marked ready and reviewed (D20). The team still runs it before it opens the PR |
 | Intro: writes exactly `manual_tests.md` and `feature.md`; no issue but step 4's reopening; no code; no non-chunk mode | managed | The report and the PR description carry the manual test steps |
 | Steps 1–2: read the chunk file, the checkpoint, the diff; fold the manual test steps into `manual_tests.md`, all ten bullets | managed | — |
 | Step 2, ninth bullet: a step that produces a secret writes it to an absolute path outside the repo | any | Holds for the manual test steps of any report |
@@ -312,9 +322,9 @@ and teams"). A neighbour is present when the session offers its skills.
 
 | Role | Requires | When an optional neighbour is absent |
 |------|----------|--------------------------------------|
-| `programmer` | Nothing | No reviewer: `build` ends at the PR and says no review has run, and `fix` stops when the head has no reports. It never reviews in the reviewer's place. No project manager: it still builds a chunk, reading the feature file and the issues itself. It never does the bookkeeping, and the report says that has to happen before the merge |
+| `programmer` | Nothing | No reviewer: `build` ends at the PR and says no review has run, and `fix` stops when the head has no reports. It never reviews in the reviewer's place. No project manager: it still builds a chunk, reading the feature file and the issues itself. It never does the bookkeeping, and the report says that a managed project is expected to have the project manager installed (D15), and that the bookkeeping has to happen before the merge |
 | `reviewer` | Nothing | No programmer: it reports, nothing is fixed, and the next step is the person's. It reads no brief in any form: not the chunk file, not the brief file, not the PR description (D3) |
-| `programming-team` | `programmer`, `reviewer` | No project manager: a task that is not a chunk runs unchanged. A chunk stops before the build, because it cannot be merged without its bookkeeping |
+| `programming-team` | `programmer`, `reviewer` | No project manager: a task that is not a chunk runs unchanged. A chunk stops before the build, and the stop says that a managed project needs the project manager installed (D15), since a chunk cannot be merged without its bookkeeping, and to install it and run again |
 | `project-manager` | Nothing | `handoff` reads the chunk file and the diff, never the programmer's report, so it works on a chunk a person built |
 
 Optional project files are read when present, in either kind of repo. One
@@ -326,20 +336,3 @@ that is absent is named in the report and is never an error.
 | `AGENTS.md` → Models | The plugin's own [`models.md`](models.md) |
 | `AGENTS.md` → Domain rules for code review, Release model; `docs/weak-spots.md`; an architecture doc | Built and reviewed without them, against the code alone |
 | A commit or branch convention in `AGENTS.md` or `CLAUDE.md` | Conventional commits, and the branch names of section 4 |
-
-## 7. Open points for the owner
-
-| | This file chose | The alternative |
-|---|-----------------|-----------------|
-| 1 | A task that is not a chunk is handled as in a plain repo even inside a managed project (section 3): nothing is filed for an out-of-scope find, and the team stops at "clean and ready" without the merge flag. This narrows D2 and D8 to chunks | Let those two follow the repo: the find becomes a deferred issue with no parent, and the team merges |
-| 2 | The size test is three yes-or-no lines, with no count of lines or files (section 2) | A threshold, such as a number of files |
-| 3 | The repo test is the presence of `roadmap.md` and `docs/features/`, not a passing check as #28 proposed, because the programmer cannot run the project manager's script | The programmer ships its own copy of the check |
-| 4 | `build` plans a short brief at its own floor and needs the planning floor for a full one | `build` plans anything at its own floor |
-| 5 | A task that is not a chunk and is too large for one complete review is not built: the split is proposed, or returned when nobody is there | Build the first part and list the rest as found, not done |
-| 6 | With the merge flag, the team still does not merge over a security-relevant finding that was recorded and not fixed | Merge, as a filed deferred issue allows for a chunk |
-| 7 | The team stops before building a chunk when the project manager is not installed | Build, review and stop unmerged |
-| 8 | `fix` needs both reports for the head, though the reviewer can run one of its two alone | The person may say a half was deliberately not run |
-| 9 | One brief file per working tree, replaced by the next task | One per branch, so a leftover is never replaced |
-| 10 | A task given as an issue ends its PR with `Closes #<n>` | `Refs #<n>`, leaving the issue open |
-| 11 | On a task that is not a chunk, a security-relevant finding recorded and not fixed lives only in the PR description, and without the merge flag a person can merge with nothing tracked. So the team's stop is then not "clean and ready": it says "ready except for N security-relevant findings not fixed" and lists them first | File an issue for a security-relevant finding even outside a chunk, an exception to D2 |
-| 12 | Under D7 an attended `build` of a chunk opens its PR, with `Closes #<n>`, before `handoff` has run, and a merge without it lands work whose boxes are unticked, which `plan`'s dependency gate then refuses. So that PR opens as a draft, and `Next:` says to run `handoff`, push, mark it ready, then run the reviewer. The review-coverage job skips a draft, so it stays quiet until then | Open it ready and rely on the `Next:` line |
