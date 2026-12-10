@@ -362,10 +362,9 @@ SKILL_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+skills?\b")
 AGENT_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+(?:sub)?agents?\b")
 # "Spawn `quality-reviewer` and `security-reviewer`".
 SPAWN_RE = re.compile(rf"\b[Ss]pawns?\s+({_NAME_LIST})")
-# Where the sentence a match stands in began, and the word that turns
-# "Never spawn `x`" or "it never spawns `x`" into the opposite of a spawn.
-_SENTENCE_START_RE = re.compile(r"[.!?;]\s|\n\s*\n")
-_NEVER_RE = re.compile(r"\bnever\b", re.I)
+# "Never spawn `x`", "it never spawns `x`": the word directly before the
+# verb, which makes it the opposite of a spawn.
+_NEVER_BEFORE_RE = re.compile(r"\bnever\s+$", re.I)
 # `subagent_type: writer`, `subagent_type="plugin:writer"`.
 SUBAGENT_TYPE_RE = re.compile(
     r"subagent_type\s*[:=]\s*[`\"']?([a-z0-9-]+(?::[a-z0-9-]+)?)"
@@ -384,15 +383,14 @@ def _names(group: str) -> list[str]:
 
 
 def _spawned(text: str) -> list[str]:
-    """The name lists after "Spawn", leaving out a spawn the sentence
-    forbids: one with "never" before it in the same sentence."""
-    groups = []
-    for match in SPAWN_RE.finditer(text):
-        before = text[: match.start()]
-        starts = [m.end() for m in _SENTENCE_START_RE.finditer(before)]
-        if not _NEVER_RE.search(before[starts[-1] if starts else 0 :]):
-            groups.append(match.group(1))
-    return groups
+    """The name lists after "Spawn", leaving out a spawn the text forbids:
+    one whose verb has "never" directly before it. A "never" anywhere else
+    in the sentence says nothing about the spawn."""
+    return [
+        match.group(1)
+        for match in SPAWN_RE.finditer(text)
+        if not _NEVER_BEFORE_RE.search(text[: match.start()])
+    ]
 
 
 def _agents_named(text: str) -> list[str]:
@@ -1350,10 +1348,23 @@ def test_a_spawn_the_skill_forbids_is_not_a_spawn(tmp_path: Path, line: str):
     ]
 
 
-def test_never_in_an_earlier_sentence_does_not_hide_a_spawn(tmp_path: Path):
-    skill = SAMPLE_SKILL + "4. Never push twice. Spawn `scribe:scribe` to note it.\n"
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4. Never push twice. Spawn `scribe:scribe` to note it.\n",
+        "4. Never push twice, then spawn `scribe:scribe` to note it.\n",
+        "4. If CI never starts, spawn `scribe:scribe` to note it.\n",
+    ],
+)
+def test_a_never_that_is_not_about_the_spawn_does_not_hide_it(
+    tmp_path: Path, line: str
+):
+    """Only "never" directly before the verb forbids the spawn."""
     team = _sample_team(
-        tmp_path, ["coder", "checker"], skill, ("coder", "checker", "scribe")
+        tmp_path,
+        ["coder", "checker"],
+        SAMPLE_SKILL + line,
+        ("coder", "checker", "scribe"),
     )
     assert _sample_problems(team) == [
         "spawns `scribe:scribe`, but `dependencies` in plugin.json does not "

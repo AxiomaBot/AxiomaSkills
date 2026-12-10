@@ -16,6 +16,8 @@ alone:
   list of unfixed security-relevant findings come from the state file; a
   finding the PR description already holds still goes on that list; and the
   fixer gets the reports this run holds, never a pointer to PR comments;
+* that a merge is pinned to the head that was reviewed, and that a head
+  which moved is an escalation, never "clean and ready";
 * that every commit of a run is staged by name. The run's clean-tree check
   ignores untracked files, so this is all that keeps one out of a commit;
 * the feature status its final message reports, which it derives itself
@@ -125,6 +127,39 @@ def test_the_merge_flag_is_never_read_from_stored_or_foreign_text():
     assert (
         "With `--merge` in this invocation, squash-merge instead — but never "
         "over a finding the state file lists." in text
+    )
+
+
+PINNED_MERGE = (
+    "`gh pr merge <PR number from the state file> --repo <owner>/<repo of "
+    "origin> --squash --match-head-commit <sha>`"
+)
+MOVED_HEAD_RULE = (
+    '**A merge refused because the head moved is not "clean and ready"**: the '
+    "new head has had no review → **escalate**, saying the head moved after "
+    "the review, and by how many commits if that is cheap to read, with a "
+    "`Stopped:` line that does not open with `ready`."
+)
+
+
+def test_a_merge_is_pinned_to_the_head_that_was_reviewed():
+    """CI and both verdicts are for one SHA. A commit pushed after the
+    review must not ride into the merge, so the merge names that SHA and
+    GitHub refuses it when the head has moved. That refusal is not the
+    "clean and ready" stop: nobody reviewed the new head, and a later run
+    reads a `Stopped:` line opening with `ready` as a PR left clean."""
+    text = _flat(RUN)
+    assert "**Every merge is pinned to that SHA**" in text
+    assert PINNED_MERGE in text, (
+        "the merge command no longer names the PR, the repository and the reviewed head"
+    )
+    assert MOVED_HEAD_RULE in text, (
+        "the rule that a head which moved after the review escalates was "
+        "reworded or removed"
+    )
+    assert (
+        "**A merge the repository refuses for any other reason** (branch "
+        'protection, a required human review) → stop at "clean and ready"' in text
     )
 
 
