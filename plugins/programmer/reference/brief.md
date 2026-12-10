@@ -191,8 +191,10 @@ The brief file of a task that is not a chunk (D1):
   task that ends with no PR leaves the file, and the report gives its path;
   where no PR can be opened (no remote, no GitHub), the report carries the
   brief.
-- **The description closes one issue at most**, the `Source:` one. Whoever
-  pastes rewrites any other closing keyword before an issue reference
+- **The description closes one issue at most**, the `Source:` one (D18), and
+  only when it is an issue of `origin`'s repository: for an issue of another
+  repository the line is `Refs <url>`. Whoever pastes rewrites any other
+  closing keyword before an issue reference
   (`closes`, `fixes`, `resolves`, in any form) as `Refs`, whatever form the
   reference takes: `#<m>`, `owner/repo#<m>` or a full issue URL.
 - **`build` with no argument resumes it**, under the same gates as any

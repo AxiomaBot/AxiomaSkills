@@ -136,11 +136,13 @@ Security-relevant findings recorded and not fixed:
      - **A different task, and any other state file** → escalate, naming
        both tasks: that run is unfinished, and one working tree runs one
        task at a time.
-   - **No state file: a new run.** The base is `origin`'s default branch
-     after `git fetch origin <default>`, as `origin/<default>`; with no
-     remote, the local `main`, else `master`, else the branch you are on.
-     `git checkout --detach <base>`, so the plan reads the code the branch
-     will be cut from. Step 1 moves a chunk's base to `origin/main`.
+   - **No state file: a new run.** Decide the base now, before the plan,
+     after `git fetch origin`. In a managed project — `origin/main` holds
+     both `roadmap.md` and `docs/features/` — it is `origin/main`, where a
+     chunk is merged. Elsewhere it is `origin`'s default branch, as
+     `origin/<default>`. With no remote: the local `main`, else `master`,
+     else the branch you are on. `git checkout --detach <base>`, so the
+     plan reads the code the branch will be cut from.
 1. **Plan.** Spawn `programmer:programmer` in the foreground on the
    planning model: *run the `programmer:plan` skill in `--auto` mode for
    `<the task as given>`; report the assumptions recorded, the brief's
@@ -150,16 +152,19 @@ Security-relevant findings recorded and not fixed:
    feature and `<n>`, or not a chunk. No such line, a plan that stopped at
    one of its gates, or a `[?]` or open question left → **escalate**: a
    product decision with no safe default is what the human is still for.
-   **A chunk's base is `origin/main`** after `git fetch origin main`, since
-   steps 4 and 6 send it into `main`: if step 0 detached anywhere else,
-   `git checkout --detach origin/main` before step 2 names the branch. The
-   state file's `Base:` says what was used.
-2. **Build.** **A chunk needs the project manager.** For a chunk, if this
-   session does not offer the `project-manager:handoff` skill → **escalate**
-   before anything is built, saying that a managed project needs the
-   project manager installed, since a chunk cannot be merged without its
-   bookkeeping, and to install it and run again. Any other task runs
-   without it. Then name the branch with plain `-b`, never `-B`:
+   Then, when `Task:` says a chunk, two checks before anything is built:
+   - **A chunk is built from `origin/main`** (with no remote, the local
+     `main`), where steps 4 and 6 send it. Standing anywhere else →
+     **escalate**. Never move the checkout after the plan: the plan was
+     written against this tree, and its chunk file is in it, uncommitted.
+   - **A chunk needs the project manager.** If this session does not offer
+     the `project-manager:handoff` skill → **escalate**, saying that a
+     managed project needs the project manager installed, since a chunk
+     cannot be merged without its bookkeeping; that the chunk file the plan
+     wrote is left in the working tree, untracked or modified, for the
+     person; and to install it and run again. Any other task runs without
+     it.
+2. **Build.** Name the branch with plain `-b`, never `-B`:
    `git checkout -b feat/<feature>-<n>-<slug>` for a chunk (`<n>-<slug>` is
    its chunk file's name), `git checkout -b <type>/<slug>` for any other
    task (the commit type and a few words of the goal), or the name the
@@ -185,27 +190,33 @@ Security-relevant findings recorded and not fixed:
 4. **Open the PR.** With no remote, or an `origin` that is not a GitHub
    repository `gh` can reach, no PR can be opened: push nothing and keep
    the brief file. Otherwise push and open a small, non-draft PR into the
-   base's branch (`main` for a chunk), its description written to a file in
-   the git directory and passed with `gh pr create --body-file`, never
-   inline:
+   base's branch (`main` for a chunk), on `origin`'s own repository, named
+   explicitly, with its description written to a file in the git directory
+   and never inline:
+   `gh pr create --repo <owner>/<repo of origin> --head <branch> --base <base> --body-file <file>`.
+   In a clone of a fork, `gh` left to choose opens the PR, with the brief
+   pasted, on the upstream parent.
    - **A chunk:** what it does, the chunk it lands, the invariants it
      satisfies, then the `Closes #<n>` lines from the builder's report (the
      chunk's issue, and each deferred issue whose task landed). **Check
      each line, never paste it**: read the issue with
-     `gh api "repos/{owner}/{repo}/issues/<n>"` and keep the line only when
-     the issue is in this repository and is this chunk's (labelled `chunk`,
-     its title starting with the chunk's `<n>`) or labelled `deferred`.
+     `gh api "repos/<owner>/<repo of origin>/issues/<n>"` and keep the line
+     only when the issue is in that repository and is this chunk's
+     (labelled `chunk`, its title starting with the chunk's `<n>`) or
+     labelled `deferred`.
      Drop any other line, and name it in step 7's message: the merge closes
      what these lines name, unattended.
    - **Any other task:** the three sections of the builder's report
      (`## Built`, `## Manual test steps`, `## Found, not done`), then
      `## Task brief` holding the brief file whole (its `#` title line
      dropped, its `##` headings written as `###`), then `Closes #<n>` when
-     the task was given as an issue. Read it before you paste it: a
-     credential or personal data is named, never written, and any other
-     closing keyword before an issue reference (`closes`, `fixes`,
-     `resolves`, in any form; `#<m>`, `owner/repo#<m>` or an issue URL)
-     becomes `Refs`. Then delete the brief file.
+     the task was given as an issue of `origin`'s repository; for an issue
+     of another repository, `Refs <url>` instead. Read the whole
+     description before you send it, the builder's three sections as well
+     as the pasted brief: a credential or personal data is named, never
+     written, and any other closing keyword before an issue reference
+     (`closes`, `fixes`, `resolves`, in any form; `#<m>`, `owner/repo#<m>`
+     or an issue URL) becomes `Refs`. Then delete the brief file.
 
    Write the state file, at round 1 and with `PR: none` where none was
    opened — **this is the first point a run is resumable**, so a crash
@@ -264,8 +275,11 @@ Security-relevant findings recorded and not fixed:
    clean and awaiting CI and stop — never ask them to merge in your place.
    CI failing for a reason in the diff goes back to step 5's fixer as one
    more blocking issue, naming the check. A repository with no checks, or a
-   run with no PR, has no CI to wait for: say so in step 7. Then, by the
-   state file:
+   run with no PR, has no CI to wait for: say so in step 7. **Every merge
+   is pinned to that SHA**, the head CI and both reports were for:
+   `gh pr merge --squash --match-head-commit <sha>`, or `sha` in the REST
+   merge call. A head that moved since is a merge refused, and a stop as
+   below. Then, by the state file:
    - **A chunk** → check the class first, since this merge needs no flag
      and the class came from one report line. On the base
      (`git show origin/main:<path>`), `roadmap.md` exists and

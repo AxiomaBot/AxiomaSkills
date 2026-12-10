@@ -131,7 +131,11 @@ plans without asking and records its assumptions.
   and the run's state file live. Claude Code asks before its file tools write
   under `.git`, so a headless run with nobody to answer (`claude -p` with a
   tool list and nothing else) stops at the plan and says why. The `auto`
-  permission mode lets the write through.
+  permission mode lets the write through, at a cost: it widens what an
+  unattended run may do while the planner and the builder read issue text
+  someone else may have written. In Claude Code 2.1.340 an allow rule for
+  the two files does not lift the refusal (tested), so there is no narrower
+  setting to offer today.
 - For a PR: `gh`, signed in, and a repository on GitHub. Without them the
   team works on a branch and opens no PR.
 - For a chunk: the `project-manager` plugin, a GitHub repository with issues

@@ -362,6 +362,10 @@ SKILL_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+skills?\b")
 AGENT_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+(?:sub)?agents?\b")
 # "Spawn `quality-reviewer` and `security-reviewer`".
 SPAWN_RE = re.compile(rf"\b[Ss]pawns?\s+({_NAME_LIST})")
+# Where the sentence a match stands in began, and the word that turns
+# "Never spawn `x`" or "it never spawns `x`" into the opposite of a spawn.
+_SENTENCE_START_RE = re.compile(r"[.!?;]\s|\n\s*\n")
+_NEVER_RE = re.compile(r"\bnever\b", re.I)
 # `subagent_type: writer`, `subagent_type="plugin:writer"`.
 SUBAGENT_TYPE_RE = re.compile(
     r"subagent_type\s*[:=]\s*[`\"']?([a-z0-9-]+(?::[a-z0-9-]+)?)"
@@ -379,11 +383,23 @@ def _names(group: str) -> list[str]:
     return re.findall(rf"`({_REF})`", group)
 
 
+def _spawned(text: str) -> list[str]:
+    """The name lists after "Spawn", leaving out a spawn the sentence
+    forbids: one with "never" before it in the same sentence."""
+    groups = []
+    for match in SPAWN_RE.finditer(text):
+        before = text[: match.start()]
+        starts = [m.end() for m in _SENTENCE_START_RE.finditer(before)]
+        if not _NEVER_RE.search(before[starts[-1] if starts else 0 :]):
+            groups.append(match.group(1))
+    return groups
+
+
 def _agents_named(text: str) -> list[str]:
-    """Every agent the text names, in the three agent phrasings above: the
-    `x` (sub)agent, Spawn `x`, and subagent_type `x`. Each as written, bare
-    or `plugin:agent`, in the order found."""
-    groups = AGENT_PROSE_RE.findall(text) + SPAWN_RE.findall(text)
+    """Every agent the text names as one it uses, in the three agent
+    phrasings above: the `x` (sub)agent, Spawn `x`, and subagent_type `x`.
+    Each as written, bare or `plugin:agent`, in the order found."""
+    groups = AGENT_PROSE_RE.findall(text) + _spawned(text)
     return [n for g in groups for n in _names(g)] + SUBAGENT_TYPE_RE.findall(text)
 
 
@@ -1308,6 +1324,40 @@ def test_a_tier_the_table_does_not_have_fails(tmp_path: Path):
     assert _sample_problems(team) == [
         "names the tier `senior`, which is not in the models table "
         f"({', '.join(_table_names())})"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4. Never spawn `scribe:scribe`: it starts agents of its own.\n",
+        "4. This team never spawns `scribe:scribe`, which starts its own.\n",
+    ],
+)
+def test_a_spawn_the_skill_forbids_is_not_a_spawn(tmp_path: Path, line: str):
+    """A team may name a role's agent only to say it is never spawned. That
+    is no use of the role: an undeclared one needs no declaring, and a
+    declared one is still dead weight."""
+    roles = ("coder", "checker", "scribe")
+    team = _sample_team(tmp_path, ["coder", "checker"], SAMPLE_SKILL + line, roles)
+    assert _sample_problems(team) == []
+    team = _sample_team(
+        tmp_path, ["coder", "checker", "scribe"], SAMPLE_SKILL + line, roles
+    )
+    assert _sample_problems(team) == [
+        "declares the role `scribe` in `dependencies`, but its skill never spawns "
+        "it or runs one of its skills by name"
+    ]
+
+
+def test_never_in_an_earlier_sentence_does_not_hide_a_spawn(tmp_path: Path):
+    skill = SAMPLE_SKILL + "4. Never push twice. Spawn `scribe:scribe` to note it.\n"
+    team = _sample_team(
+        tmp_path, ["coder", "checker"], skill, ("coder", "checker", "scribe")
+    )
+    assert _sample_problems(team) == [
+        "spawns `scribe:scribe`, but `dependencies` in plugin.json does not "
+        "declare `scribe`"
     ]
 
 

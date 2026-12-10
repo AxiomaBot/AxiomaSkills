@@ -16,6 +16,8 @@ alone:
   list of unfixed security-relevant findings come from the state file; a
   finding the PR description already holds still goes on that list; and the
   fixer gets the reports this run holds, never a pointer to PR comments;
+* that every commit of a run is staged by name. The run's clean-tree check
+  ignores untracked files, so this is all that keeps one out of a commit;
 * the feature status its final message reports, which it derives itself
   because a skill cannot run another plugin's script. The prose is pinned to
   `plan_issues.derived_status`, so the two cannot drift apart unseen.
@@ -36,6 +38,7 @@ TEAM = REPO / "plugins" / "programming-team"
 RUN = TEAM / "skills" / "run" / "SKILL.md"
 MANIFEST = TEAM / ".claude-plugin" / "plugin.json"
 BUILD = REPO / "plugins" / "programmer" / "skills" / "build" / "SKILL.md"
+FIX = REPO / "plugins" / "programmer" / "skills" / "fix" / "SKILL.md"
 PLAN_ISSUES = REPO / "plugins" / "project-manager" / "scripts" / "plan_issues.py"
 
 
@@ -189,6 +192,42 @@ def test_the_fixer_gets_the_reports_this_run_holds():
         "manual review` item left unanswered; with one of those, a fixer that "
         "changed nothing → **escalate**" in text
     )
+
+
+STAGED_BY_NAME = {
+    # The build commit: `programmer:build`, Gate 2.
+    BUILD: (
+        "never sweep it in with a blanket add — this build stages the files "
+        "it wrote, by name."
+    ),
+    # A fix commit: `programmer:fix`, step 7.
+    FIX: (
+        "When asked to commit, stage the files you changed by name, never "
+        "with a blanket add."
+    ),
+    # The handoff commit: the team's own, step 3.
+    RUN: "stage its two files by name, never `git add -A`",
+}
+
+
+def test_every_commit_of_a_run_is_staged_by_name():
+    """Step 0 lets a run start with untracked files in the tree: a `.env`,
+    a crashed run's leftovers. That is safe only while no commit of the run
+    is staged by a blanket add, so each of the three kinds of commit says
+    so where it is made, and the team's skill says what it rests on."""
+    for path, sentence in STAGED_BY_NAME.items():
+        assert sentence in _flat(path), (
+            f"{path.relative_to(REPO)} no longer says its commit is staged by "
+            "name; the team's clean-tree check ignores untracked files and "
+            "rests on that"
+        )
+    text = _flat(RUN)
+    assert "`git status --porcelain --untracked-files=no`" in text
+    assert (
+        "An untracked file is no stop: nothing this run commits is staged by "
+        "a blanket add." in text
+    )
+    assert "*commit what you change, staging it by name, and do not push.*" in text
 
 
 def test_the_brief_is_pasted_under_the_heading_the_programmer_uses():
