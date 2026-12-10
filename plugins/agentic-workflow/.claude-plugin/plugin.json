@@ -1,9 +1,0 @@
-{
-  "name": "agentic-workflow",
-  "description": "Runs one chunk of a managed project end to end, unattended: plan, build, handoff, PR, a review loop on the reviewer plugin's PR reviews, and a squash-merge, through the programmer, reviewer and project-manager roles.",
-  "version": "0.9.0",
-  "dependencies": ["programmer", "reviewer", "project-manager"],
-  "author": {
-    "name": "AxiomaBot"
-  }
-}

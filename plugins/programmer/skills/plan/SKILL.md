@@ -234,7 +234,7 @@ are in `${CLAUDE_PLUGIN_ROOT}/reference/brief.md` (sections 1 and 4).
    added lines of code and tests, generated paths not counted), and one that
    has outgrown it gets the line
    `[?] size — needs roadmap refine to split` under `## Open questions`, so
-   `build` and `auto-chunk` refuse it, and you stop there. Any other task too
+   `build` and a team's run refuse it, and you stop there. Any other task too
    large for one complete review is not built: attended, propose the split
    and ask; `--auto`, stop and return it. Otherwise report, after the first
    line: what was decided (attended) or assumed (`--auto`), the invariants,

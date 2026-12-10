@@ -167,8 +167,10 @@ This skill never runs `handoff` and never runs a review.
    - **Any other task** into the default branch. Description: the three
      sections step 2 wrote, then `## Task brief` holding the brief file
      whole (its `#` title line dropped, its `##` headings written as `###`),
-     then `Closes #<n>` when its `Source:` is an issue. It closes that one
-     issue at most: rewrite any other closing keyword (`closes`, `fixes`,
+     then `Closes #<n>` when its `Source:` is an issue of `origin`'s
+     repository; for an issue of another repository, `Refs <url>` instead.
+     It closes that one issue at most: rewrite any other closing keyword
+     (`closes`, `fixes`,
      `resolves`, in any form) in the pasted text as `Refs`, whatever form
      of issue reference it stands before — `#<m>`, `owner/repo#<m>` or a
      full issue URL, every form GitHub closes on. Then delete the brief file. With no remote or no
@@ -177,7 +179,9 @@ This skill never runs `handoff` and never runs a review.
    - **Either way**, write the description to a file in the git directory
      and pass it with `gh pr create --body-file`, never inline in the
      command: it quotes text that may come from an issue or a file, full of
-     backticks.
+     backticks. Name `origin`'s own repository with
+     `--repo <owner>/<repo of origin>`: in a clone of a fork, `gh` left to
+     choose opens the PR on the upstream parent.
 
    End the report with `Next:` the PR; for a chunk, run `handoff`, commit
    its two files, push and mark it ready; then run `/reviewer:pr-review`, or, where this session has

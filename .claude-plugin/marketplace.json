@@ -6,15 +6,16 @@
   },
   "plugins": [
     {
-      "name": "agentic-workflow",
-      "description": "Runs one chunk of a managed project end to end, unattended: plan, build, handoff, PR, a review loop on the reviewer plugin's PR reviews, and a squash-merge, through the programmer, reviewer and project-manager roles.",
-      "source": "./plugins/agentic-workflow"
-    },
-    {
       "name": "programmer",
       "description": "A role that plans, builds and fixes one code change - a chunk of a managed project, or any task in any repo, given in words, as an issue or as a brief. Every task is planned, and the plan scales with it. Run /programmer:plan, /programmer:build or /programmer:fix from the main session, or delegate to the programmer agent, whose build ends at a tested commit and a report. Never reviews its own work and never merges. Reads a project's AGENTS.md, architecture doc and docs/weak-spots.md when present.",
       "source": "./plugins/programmer",
       "category": "role"
+    },
+    {
+      "name": "programming-team",
+      "description": "A team that takes one task from a request to a reviewed change, unattended: the programmer plans, builds and fixes, the reviewer's two fresh reviewers judge each head, and the loop runs until both are clean. A chunk of a managed project gets its bookkeeping (which needs the project-manager plugin) and a squash-merge; any other task, in any repo, stops at clean and ready unless you pass --merge. Run /programming-team:run <task> from the main session.",
+      "source": "./plugins/programming-team",
+      "category": "team"
     },
     {
       "name": "project-manager",

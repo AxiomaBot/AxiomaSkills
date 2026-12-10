@@ -107,33 +107,17 @@ def test_every_entry_carries_a_description():
 # each kind are in tests/test_roles.py.
 KINDS = frozenset({"role", "team"})
 
-# Plugins from before the split into roles and teams, which are neither.
-# `agentic-workflow` is removed when the redesign is released (issue #34), and
-# this set should then be empty.
-NEITHER_ROLE_NOR_TEAM = frozenset({"agentic-workflow"})
-
 
 def test_every_entry_says_whether_it_is_a_role_or_a_team():
     """The category is what decides which rules a plugin is held to, so a
-    plugin listed without one would be held to none."""
+    plugin listed without one would be held to none. No plugin is exempt:
+    the last one from before the split into roles and teams is gone."""
     for entry in _marketplace()["plugins"]:
         name, category = entry["name"], entry.get("category")
-        if name in NEITHER_ROLE_NOR_TEAM:
-            assert category is None, (
-                f"{name} is listed as neither a role nor a team, but its "
-                f"entry has the category `{category}`; drop one of the two"
-            )
-            continue
         assert category in KINDS, (
             f"{name}: the marketplace entry needs "
             '`"category": "role"` or `"category": "team"`'
         )
-
-
-def test_the_plugins_that_are_neither_still_exist():
-    """An exemption that outlives its plugin would excuse the next plugin to
-    take the name."""
-    assert {p.name for p in _plugin_dirs()} >= NEITHER_ROLE_NOR_TEAM
 
 
 def test_the_marketplace_description_matches_the_plugin_manifest():

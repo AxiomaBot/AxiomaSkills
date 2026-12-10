@@ -91,9 +91,9 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
 3. **The checkpoint result.** Which `manual_tests.md` items failed, and every
    bug the human found that both reviews missed — the defects the process as
    it stands does not catch, and the most valuable rows here.
-4. **Human interventions, per chunk.** Escalations from the `auto-chunk`
-   skill, questions the `programmer:plan` skill had to ask twice, anything
-   the human fixed by hand.
+4. **Human interventions, per chunk.** Escalations from the team that ran
+   the chunk, questions the `programmer:plan` skill had to ask twice,
+   anything the human fixed by hand.
 5. **Assumptions that turned out wrong.** Each chunk file's `## Assumptions
    (revisit if wrong)` from an `--auto` plan — which were wrong, and the cost.
 6. **The milestone.** Did the feature ship the observable milestone

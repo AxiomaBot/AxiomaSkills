@@ -165,8 +165,8 @@ def test_the_inventory_is_not_empty():
     assert {"fixture/README.md", "plugins/writer/README.md", "README.md"} <= prose
     assert _skill_files()
     assert _agent_files()
-    assert "agentic-workflow" in _plugin_names()
-    assert _invocable_by_plugin().get("agentic-workflow")
+    assert "programming-team" in _plugin_names()
+    assert _invocable_by_plugin().get("programming-team") == {"run"}
 
 
 # --- 1. frontmatter ------------------------------------------------------------
@@ -340,19 +340,15 @@ EXTERNAL_AGENTS = {
 }
 
 # Commands that are this repo's to define and do not exist yet, each allowed
-# in one file and only as `/<plugin>:<name>`. The task-brief contract, which
-# the programmer ships, specifies what the team will take over from
-# `auto-chunk`, so it names the command the team will create. No other file
-# may run ahead of a plugin, and no other phrasing may.
-# `test_a_planned_name_is_still_only_planned` fails an entry once its plugin
-# exists, under whatever skill names it shipped, so this empties itself as
-# the plugins land. From then on the command resolves like any other, or
-# fails as a name that was never built.
-PLANNED: dict[str, dict[str, frozenset[str]]] = {
-    "plugins/programmer/reference/brief.md": {
-        "programming-team": frozenset({"run"}),
-    },
-}
+# in one file and only as `/<plugin>:<name>`: a contract one plugin ships may
+# specify what a later plugin will take over, and so name the command it
+# will create. No other file may run ahead of a plugin, and no other phrasing
+# may. `test_a_planned_name_is_still_only_planned` fails an entry once its
+# plugin exists, under whatever skill names it shipped, so this empties
+# itself as the plugins land. From then on the command resolves like any
+# other, or fails as a name that was never built. It is empty now: the
+# task-brief contract named the team's command before the team existed.
+PLANNED: dict[str, dict[str, frozenset[str]]] = {}
 
 # The phrasings recognised. A backticked name, or a list of them ("the
 # `roadmap`, `plan` and `handoff` skills"), before "skill(s)" or
@@ -366,6 +362,9 @@ SKILL_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+skills?\b")
 AGENT_PROSE_RE = re.compile(rf"({_NAME_LIST})\s+(?:sub)?agents?\b")
 # "Spawn `quality-reviewer` and `security-reviewer`".
 SPAWN_RE = re.compile(rf"\b[Ss]pawns?\s+({_NAME_LIST})")
+# "Never spawn `x`", "it never spawns `x`": the word directly before the
+# verb, which makes it the opposite of a spawn.
+_NEVER_BEFORE_RE = re.compile(r"\bnever\s+$", re.I)
 # `subagent_type: writer`, `subagent_type="plugin:writer"`.
 SUBAGENT_TYPE_RE = re.compile(
     r"subagent_type\s*[:=]\s*[`\"']?([a-z0-9-]+(?::[a-z0-9-]+)?)"
@@ -383,11 +382,22 @@ def _names(group: str) -> list[str]:
     return re.findall(rf"`({_REF})`", group)
 
 
+def _spawned(text: str) -> list[str]:
+    """The name lists after "Spawn", leaving out a spawn the text forbids:
+    one whose verb has "never" directly before it. A "never" anywhere else
+    in the sentence says nothing about the spawn."""
+    return [
+        match.group(1)
+        for match in SPAWN_RE.finditer(text)
+        if not _NEVER_BEFORE_RE.search(text[: match.start()])
+    ]
+
+
 def _agents_named(text: str) -> list[str]:
-    """Every agent the text names, in the three agent phrasings above: the
-    `x` (sub)agent, Spawn `x`, and subagent_type `x`. Each as written, bare
-    or `plugin:agent`, in the order found."""
-    groups = AGENT_PROSE_RE.findall(text) + SPAWN_RE.findall(text)
+    """Every agent the text names as one it uses, in the three agent
+    phrasings above: the `x` (sub)agent, Spawn `x`, and subagent_type `x`.
+    Each as written, bare or `plugin:agent`, in the order found."""
+    groups = AGENT_PROSE_RE.findall(text) + _spawned(text)
     return [n for g in groups for n in _names(g)] + SUBAGENT_TYPE_RE.findall(text)
 
 
@@ -427,7 +437,7 @@ def _unresolved(
         if name not in invocable:
             bad.append(f"command `/{name}`")
     for group in SKILL_PROSE_RE.findall(text):
-        # "an `agentic-workflow` skill" names the plugin, not a skill.
+        # "a `programmer` skill" names the plugin, not a skill.
         bad += [
             f"skill `{n}`"
             for n in _names(group)
@@ -604,19 +614,20 @@ def test_the_marks_of_a_draft_are_found():
         "run the `planner` skill",
         "the `planner`\n   skill's own check",
         "the `roadmap`, `planner` and `handoff` skills",
-        "then `/agentic-workflow:planner 3`",
-        "then `/agentic-workflw:plan`",
-        "```\n/agentic-workflw:plan\n```",
+        "then `/programmer:planner 3`",
+        "then `/programer:plan`",
+        "```\n/programer:plan\n```",
         "`/planner`",
         "Spawn `quality-checker` and `security-reviewer`",
         "the `ghost` subagent",
-        "subagent_type: agentic-workflow:ghost",
+        "subagent_type: reviewer:ghost",
         "subagent_type: writer:quality-reviewer",
-        "`/agentic-workflow:quality-reviewer`",
+        "`/reviewer:quality-reviewer`",
         "Spawn `writer:ghost`",
-        "Spawn `agentic-workflow:writer`",
+        "Spawn `programming-team:writer`",
         "the `writer:quality-reviewer` agent",
-        "run the `agentic-workflow:planner` skill",
+        "run the `programmer:planner` skill",
+        "then `/programming-team:plan demo-widget 1`",
     ],
 )
 def test_a_missing_name_is_caught(text: str):
@@ -636,7 +647,8 @@ def test_a_missing_name_is_caught(text: str):
         "see /repo:path in prose",
         "Spawn `quality-reviewer` and `security-reviewer`",
         "the project's `verify` skill, or `/verify`",
-        "an `agentic-workflow` skill",
+        "a `programmer` skill",
+        "`/programming-team:run demo-widget 1`",
         "pass a subagent_type of writer",
         "subagent_type: reviewer:quality-reviewer",
         "Spawn `writer:writer` and `reviewer:security-reviewer`",
@@ -743,7 +755,6 @@ def test_anchors_follow_githubs_rules():
 
 # --- 5. the report headers -----------------------------------------------------
 
-AW = PLUGINS / "agentic-workflow"
 PM = PLUGINS / "project-manager"
 REVIEWER = PLUGINS / "reviewer"
 QUALITY_AGENT = REVIEWER / "agents" / "quality-reviewer.md"
@@ -751,7 +762,7 @@ SECURITY_AGENT = REVIEWER / "agents" / "security-reviewer.md"
 PR_REVIEW = REVIEWER / "skills" / "pr-review" / "SKILL.md"
 FIX = PLUGINS / "programmer" / "skills" / "fix" / "SKILL.md"
 RETRO = PM / "skills" / "retro" / "SKILL.md"
-AUTO_CHUNK = AW / "skills" / "auto-chunk" / "SKILL.md"
+RUN = PLUGINS / "programming-team" / "skills" / "run" / "SKILL.md"
 COVERAGE = REVIEWER / "templates" / "check_review_coverage.sh"
 
 # The machine contract between the reviewers and what reads their reports
@@ -774,7 +785,7 @@ REPORT_CONTRACT: list[tuple[str, list[Path], list[Path]]] = [
     (
         "## Needs broader manual review",
         [SECURITY_AGENT],
-        [PR_REVIEW, FIX, RETRO, AUTO_CHUNK],
+        [PR_REVIEW, FIX, RETRO, RUN],
     ),
 ]
 
@@ -896,8 +907,8 @@ def test_a_not_reviewed_line_keeps_a_report_counting_for_coverage(tmp_path: Path
 # is test_roles.py's to fail, and is left alone here.
 #
 # The tiers a team names are read in these phrasings, the ones the shipped
-# orchestrators use (auto-chunk and pr-review, which the first team is written
-# from), in any case and across a line break as prose wraps:
+# orchestrators use (the programming team's `run` and the reviewer's
+# `pr-review`), in any case and across a line break as prose wraps:
 #
 #   **Tier:** coding (floor scoped)       the skill's own tier, and its floor
 #   (floor scoped, recommended everyday   a floor and a recommendation
@@ -1048,7 +1059,12 @@ def team_routing_problems(
     return problems
 
 
-# No team exists yet, so pytest reports this one as skipped until the first.
+def test_there_is_a_team_to_check():
+    """With no team listed, the test below would run on nothing and pytest
+    would report it as skipped, which reads as a pass."""
+    assert "programming-team" in _plugins_of("team")
+
+
 @pytest.mark.parametrize("name", _plugins_of("team"))
 def test_every_team_spawns_what_it_declares_at_tiers_the_table_has(name: str):
     skills = [p for p in _skill_files() if _parts(p)[:2] == ("plugins", name)]
@@ -1070,16 +1086,15 @@ def test_the_models_table_is_read():
 @pytest.mark.parametrize(
     ("path", "tiers"),
     [
-        (AUTO_CHUNK, {"coding", "scoped", "planning", "fix-review"}),
+        (RUN, {"coding", "scoped", "planning", "fix-review"}),
         (PR_REVIEW, {"coding", "scoped", "quality-review", "security-review"}),
     ],
-    ids=["auto-chunk", "pr-review"],
+    ids=["run", "pr-review"],
 )
-def test_the_tier_scan_reads_the_orchestrators_a_team_is_written_from(
-    path: Path, tiers: set[str]
-):
-    """A team's skill is written from these two, so the scan has to see the
-    tiers they name, and see nothing there that is not a tier."""
+def test_the_tier_scan_reads_the_shipped_orchestrators(path: Path, tiers: set[str]):
+    """The first team's skill and the skill it runs in its own session: the
+    scan has to see the tiers they name, and see nothing there that is not a
+    tier."""
     named = _tiers_named(path.read_text())
     assert set(named) == tiers
     assert all(_tier_key(n) in _table_names() for n in named)
@@ -1307,6 +1322,53 @@ def test_a_tier_the_table_does_not_have_fails(tmp_path: Path):
     assert _sample_problems(team) == [
         "names the tier `senior`, which is not in the models table "
         f"({', '.join(_table_names())})"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4. Never spawn `scribe:scribe`: it starts agents of its own.\n",
+        "4. This team never spawns `scribe:scribe`, which starts its own.\n",
+    ],
+)
+def test_a_spawn_the_skill_forbids_is_not_a_spawn(tmp_path: Path, line: str):
+    """A team may name a role's agent only to say it is never spawned. That
+    is no use of the role: an undeclared one needs no declaring, and a
+    declared one is still dead weight."""
+    roles = ("coder", "checker", "scribe")
+    team = _sample_team(tmp_path, ["coder", "checker"], SAMPLE_SKILL + line, roles)
+    assert _sample_problems(team) == []
+    team = _sample_team(
+        tmp_path, ["coder", "checker", "scribe"], SAMPLE_SKILL + line, roles
+    )
+    assert _sample_problems(team) == [
+        "declares the role `scribe` in `dependencies`, but its skill never spawns "
+        "it or runs one of its skills by name"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4. Never push twice. Spawn `scribe:scribe` to note it.\n",
+        "4. Never push twice, then spawn `scribe:scribe` to note it.\n",
+        "4. If CI never starts, spawn `scribe:scribe` to note it.\n",
+    ],
+)
+def test_a_never_that_is_not_about_the_spawn_does_not_hide_it(
+    tmp_path: Path, line: str
+):
+    """Only "never" directly before the verb forbids the spawn."""
+    team = _sample_team(
+        tmp_path,
+        ["coder", "checker"],
+        SAMPLE_SKILL + line,
+        ("coder", "checker", "scribe"),
+    )
+    assert _sample_problems(team) == [
+        "spawns `scribe:scribe`, but `dependencies` in plugin.json does not "
+        "declare `scribe`"
     ]
 
 

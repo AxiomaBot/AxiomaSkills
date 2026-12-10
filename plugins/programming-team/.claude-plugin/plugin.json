@@ -1,0 +1,9 @@
+{
+  "name": "programming-team",
+  "description": "A team that takes one task from a request to a reviewed change, unattended: the programmer plans, builds and fixes, the reviewer's two fresh reviewers judge each head, and the loop runs until both are clean. A chunk of a managed project gets its bookkeeping (which needs the project-manager plugin) and a squash-merge; any other task, in any repo, stops at clean and ready unless you pass --merge. Run /programming-team:run <task> from the main session.",
+  "version": "0.1.0",
+  "dependencies": ["programmer", "reviewer"],
+  "author": {
+    "name": "AxiomaBot"
+  }
+}

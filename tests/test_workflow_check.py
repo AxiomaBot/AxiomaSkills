@@ -204,7 +204,9 @@ def test_the_bundled_fixture_has_only_the_review_coverage_note():
     which note: the fixture has no `.github/workflows/`."""
     report = wc.run(FIXTURE, plan=_plan(FIXTURE))
     assert report.notes == [f".github/workflows: note: {wc.REVIEW_COVERAGE_NOTE}"]
-    assert "`layout check: OK, 1 note(s)`" in (FIXTURE / "README.md").read_text()
+    assert "`layout check: OK, 1 note(s)`" in (FIXTURE / "README.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_cli_exit_status(project: Path, capsys):

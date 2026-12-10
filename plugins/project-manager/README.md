@@ -52,6 +52,11 @@ own `AGENTS.md` → Commands does (`poetry run`, `uv run`, …). `gh` reads and
 writes the plan's issues, through `gh api` and GitHub's REST API, which is
 what a cloud session can reach.
 
+So the role requires `git`, Python 3.10+ on `PATH`, `gh` signed in, and a
+GitHub repository with issues enabled: sub-issues and "blocked by" links
+carry the plan's structure. A GitHub Project is optional and yours to create
+([The plan lives in GitHub issues](#the-plan-lives-in-github-issues)).
+
 ---
 
 ## The loop at a glance
@@ -256,7 +261,8 @@ tracked files.
 ## Running a chunk, step by step
 
 For a chunk with real product decisions. The unattended path, one command
-from plan to merge, is the `agentic-workflow` plugin's `auto-chunk` for now.
+from plan to merge, is `/programming-team:run <feature> <chunk>`, where the
+`programming-team` plugin is installed.
 
 | Step | Skill | Tier | Mode | You do |
 |------|-------|------|------|--------|
@@ -492,6 +498,10 @@ project, each `/agentic-workflow:<name>`, are this plugin's now, as
 - `workflow check` → `check`
 - `roadmap` → `roadmap`, `handoff` → `handoff`, `retro` → `retro` and
   `progress` → `progress`: the same names, under this plugin.
+
+The command that ran a chunk unattended is a team's now, and that plugin is
+gone: `auto-chunk <feature> <chunk>` →
+`/programming-team:run <feature> <chunk>`, in the `programming-team` plugin.
 
 The check's last line now reads `layout check: …`, where it read
 `workflow check: …`, and a project with no review-coverage job gets
