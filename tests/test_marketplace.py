@@ -4,6 +4,7 @@ This repo is a marketplace that serves one plugin per directory under
 `plugins/`. Adding a second plugin should be a directory and one marketplace
 entry, not a scavenger hunt through the README for what else needs touching --
 so the rules that make that true are checked here rather than remembered.
+What a role or a team must hold beyond that is checked in `test_roles.py`.
 
 The layout matters beyond tidiness. A marketplace entry whose source does not
 name a real directory is an install that resolves to nothing, and there is no
@@ -99,6 +100,23 @@ def test_every_entry_carries_a_description():
     for entry in _marketplace()["plugins"]:
         assert entry.get("description", "").strip(), (
             f"{entry['name']} has no description in the marketplace"
+        )
+
+
+# What a plugin is, as its marketplace entry's `category` says. The rules for
+# each kind are in tests/test_roles.py.
+KINDS = frozenset({"role", "team"})
+
+
+def test_every_entry_says_whether_it_is_a_role_or_a_team():
+    """The category is what decides which rules a plugin is held to, so a
+    plugin listed without one would be held to none. No plugin is exempt:
+    the last one from before the split into roles and teams is gone."""
+    for entry in _marketplace()["plugins"]:
+        name, category = entry["name"], entry.get("category")
+        assert category in KINDS, (
+            f"{name}: the marketplace entry needs "
+            '`"category": "role"` or `"category": "team"`'
         )
 
 

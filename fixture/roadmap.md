@@ -2,9 +2,9 @@
 
 ## Direction
 
-`demo-shop` is a fixture project for the `agentic-workflow` plugin. Its only
+`demo-shop` is a fixture project for this marketplace's roles. Its only
 direction is to stay the smallest repository that still satisfies every rule
-the `workflow` skill's `check` mode enforces: two features (one closed, one in
+the `project-manager:check` skill enforces: two features (one closed, one in
 flight), one chunk with a build contract, one dependency edge between
 features, and one dark-ship gate that is real code rather than a UI hint.
 

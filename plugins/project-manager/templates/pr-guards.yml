@@ -1,0 +1,89 @@
+name: PR guards (secrets & permissions)
+
+# Cheap, always-on deterministic floor. secret-scan and
+# no-committed-permission-grants cover the two classes the Claude PR reviews
+# (the reviewer plugin's quality-reviewer and security-reviewer agents, run
+# in-session by its pr-review skill) are least suited to catch reliably in a
+# *diff-only* pass: a committed secret (e.g. a session cookie left in a test
+# doc) and a committed agent permission grant (e.g. a side-effecting tool
+# auto-approved in `.claude/settings.local.json`). Review coverage, the check
+# that every head has both reviews posted, is the reviewer plugin's own
+# template, review-coverage.yml.
+#
+# Both jobs run on EVERY PR (no `paths-ignore`) — they are the floor.
+
+on:
+  pull_request:
+    branches: [main]
+    # Must include `ready_for_review`: the jobs skip drafts, so without it a
+    # PR opened as draft and later marked ready (with no intervening push)
+    # would never run this floor.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-guards-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    steps:
+      - name: Checkout (full history for the PR range)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # Nothing after the checkout pushes, so the token is not left in
+          # .git/config for the steps that follow.
+          persist-credentials: false
+
+      - name: Install gitleaks
+        env:
+          # Pinned for determinism: a required check must not depend on the
+          # unauthenticated "latest release" API (rate limits / upstream
+          # changes could fail unrelated PRs). Bump deliberately.
+          GITLEAKS_VERSION: "8.30.1"
+          # sha256 of gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz, from the
+          # release's checksums file. Change it with the version.
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          set -euo pipefail
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan the PR's commits for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # Scan only the commits this PR adds (base..head), not repo history, so
+          # a clean PR is never blocked by anything already on main.
+          gitleaks detect --redact -v --log-opts="${BASE_SHA}..${HEAD_SHA}"
+
+  no-committed-permission-grants:
+    name: No committed permission grants
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    steps:
+      # A shallow checkout is enough: the guard inspects the PR's own tree and
+      # compares against nothing, so it needs no history and no base ref.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fail on any permission grant in a tracked settings file
+        # The guard enumerates every tracked .claude/settings*.json and fails
+        # on any permission grant it finds — no base comparison, so a grant
+        # that predates this workflow is caught too. The logic sits in a
+        # script rather than inline here so it can be run and tested directly
+        # from a shell, and so this project and the plugin that ships it run
+        # the identical copy.
+        run: python3 scripts/check_committed_permission_grants.py

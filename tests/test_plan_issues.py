@@ -15,9 +15,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = (
-    REPO / "plugins" / "agentic-workflow" / "skills" / "workflow" / "scripts"
-) / "plan_issues.py"
+SCRIPT = REPO / "plugins" / "project-manager" / "scripts" / "plan_issues.py"
 
 
 def _load():

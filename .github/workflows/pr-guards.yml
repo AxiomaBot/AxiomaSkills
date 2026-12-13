@@ -3,7 +3,7 @@ name: PR guards (secrets & version bump)
 # Two checks that only make sense against a PR's own range of commits.
 #
 # secret-scan: this repo ships a gitleaks job to every project it scaffolds
-# (plugins/agentic-workflow/templates/pr-guards.yml) and runs the same one on
+# (plugins/project-manager/templates/pr-guards.yml) and runs the same one on
 # itself.
 #
 # version-bump: the plugin cache is keyed by `version`, so a change under
@@ -73,7 +73,7 @@ jobs:
   version-bump:
     name: Plugin version bumped
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && github.event.pull_request.base.ref == 'main'
     steps:
       # The PR head itself, not GitHub's merge commit, with enough history to
       # find the merge base with main. By its pull ref rather than its SHA, so

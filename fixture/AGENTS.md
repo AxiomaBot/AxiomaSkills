@@ -3,16 +3,35 @@
 ## Project context
 
 `demo-shop` is a fixture: a one-module toy that lists widgets behind a
-server-side gate. It exists so that a change to an `agentic-workflow` skill
-can be run against a project that satisfies the layout, without touching
-anything real. Treat every rule below as illustrative — a real project writes
+server-side gate. It exists so that a change to a role's skill can be run
+against a project that satisfies the layout, without touching anything
+real. Treat every rule below as illustrative — a real project writes
 its own.
+
+## Commands
+
+```bash
+# Lint (stub — always passes)
+echo "lint: ok"
+
+# Format (stub — always passes)
+echo "format: ok"
+
+# Test (stub — always passes)
+echo "tests: 0 passed"
+```
+
+A real project puts its own lint, format and test commands here. Every skill
+that runs a check reads them from this section rather than assuming a
+toolchain, which is exactly what the stubs above are here to prove. A project
+with no such section is not broken: a skill then takes the commands from the
+repo's manifest and CI file, and says which it used.
 
 ## Domain rules for code review
 
 The rules below are what the PR reviewer agents enforce when reviewing PRs
-(`agents/quality-reviewer.md` and `agents/security-reviewer.md` read this
-section by name).
+(the `reviewer` plugin's `quality-reviewer` and `security-reviewer` agents
+read this section by name).
 
 - No widget is read or written unless `widgets.store_enabled()` is true, and
   no widget reaches a demo caller unless `widgets.demo_enabled()` is true as
@@ -45,5 +64,6 @@ section by name).
 ## Weak spots
 
 The repo-specific classes of mistake that have recurred here live in
-`docs/weak-spots.md`, written **only** by the `retro` skill. Both reviewer
-agents and the `build` skill's self-review read it from there.
+`docs/weak-spots.md`, written **only** by the `project-manager:retro` skill.
+Both reviewer agents and the `programmer:build` skill's self-review read it
+from there.
