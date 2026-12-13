@@ -4,10 +4,9 @@ A personal marketplace of Claude Code plugins. One plugin per directory under
 `plugins/`, served from this repo by relative path.
 
 The repo is a set of **roles** that can be called alone or combined into
-**teams** ([what those are](#roles-and-teams)). That work lands on the `next`
-branch and reaches `main` in one release. Until then `main`, which is what an
-install reads, serves the single plugin these were split out of instead of
-the ones below.
+**teams** ([what those are](#roles-and-teams)). They replace the single
+`agentic-workflow` plugin they were split out of; a project that used it
+follows [Upgrading from `agentic-workflow`](#upgrading-from-agentic-workflow).
 
 | Plugin | What it is |
 |--------|-----------|
@@ -130,6 +129,42 @@ count.
 >    version on the others. Without a pin this is the *only* thing telling a
 >    consumer's machine that anything changed, so skipping it is not a
 >    cosmetic slip: it is a release that silently does not ship.
+
+## Upgrading from `agentic-workflow`
+
+Release 1.0 split the `agentic-workflow` plugin into the roles and the team
+above, and `main` no longer serves it. Upgrade a project between chunks, never
+with one in flight: finish or park its open PRs first.
+
+1. In the project's `.claude/settings.json`, replace
+   `agentic-workflow@axioma-skills` under `enabledPlugins` with the plugins it
+   uses, as in [Cloud sessions](#cloud-sessions-claudeaicode-the-mobile-app-claude-desktop).
+   On a machine that installed from the CLI, run
+   `claude plugin marketplace update axioma-skills`, install the new plugins
+   and uninstall the old one.
+2. Use the new command names, and replace the old ones wherever the project's
+   `AGENTS.md`, `CLAUDE.md` or docs name them:
+
+   | Was `/agentic-workflow:` | Is now |
+   |---|---|
+   | `plan`, `build` | `/programmer:plan`, `/programmer:build` |
+   | `fix-review` | `/programmer:fix` |
+   | `pr-review` | `/reviewer:pr-review` |
+   | `roadmap`, `handoff`, `retro`, `progress` | `/project-manager:` and the same name |
+   | `workflow init`, `workflow check` | `/project-manager:setup`, `/project-manager:check` |
+   | `auto-chunk <feature> <chunk>` | `/programming-team:run <feature> <chunk>` |
+
+3. Run `/project-manager:check` and fix what it lists. What changed in the
+   layout, the CI guard and the models table, version by version, is in the
+   project manager's
+   [Coming from `agentic-workflow`](plugins/project-manager/README.md#coming-from-agentic-workflow).
+
+A project that is not upgraded yet keeps the old plugin by pointing its
+marketplace at the `pre-1.0` branch, which is `main` as it was before the
+release: add `"ref": "pre-1.0"` to the marketplace's `source` in
+`.claude/settings.json`, or on a machine
+`claude plugin marketplace add AxiomaBot/AxiomaSkills@pre-1.0`. Checked
+against the CLI: that installs `agentic-workflow` 0.9.0.
 
 ## Developing a plugin
 
@@ -357,5 +392,3 @@ is nothing to do. With no pin, that version is the only signal a consumer's
 machine gets that anything changed, so a release without a bump silently does
 not ship. A PR into `main` that changes a file under `plugins/<name>/` without
 changing that plugin's `version` fails CI (`scripts/check_version_bump.py`).
-A PR into `next` is not held to that: the integration branch sets its versions
-once, when it is released.

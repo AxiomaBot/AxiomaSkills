@@ -33,7 +33,7 @@ body:
         plugin was loaded with `--plugin-dir`. With no commit pin, this is the
         only way to know which version of a skill produced the run. Say so if
         the run spanned a plugin change.
-      placeholder: "programmer 0.1.0"
+      placeholder: "programmer 1.0.0"
     validations:
       required: true
 
