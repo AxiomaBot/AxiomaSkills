@@ -177,11 +177,14 @@ This skill never runs `handoff` and never runs a review.
      GitHub, open no PR and keep the file: the report gives its path and
      carries the brief.
    - **Either way**, write the description to a file in the git directory
-     and pass it with `gh pr create --body-file`, never inline in the
-     command: it quotes text that may come from an issue or a file, full of
-     backticks. Name `origin`'s own repository with
-     `--repo <owner>/<repo of origin>`: in a clone of a fork, `gh` left to
-     choose opens the PR on the upstream parent.
+     and pass it as a file, never inline in the command: it quotes text
+     that may come from an issue or a file, full of backticks. The title is
+     your own words, never text copied from an issue:
+     `gh api repos/<owner>/<repo of origin>/pulls -f title=<title> -f head=<branch> -f base=<base branch> -F body=@<file>`
+     (a chunk adds `-F draft=true`). Read `<owner>/<repo of origin>` from
+     `git remote get-url origin`, never leave it to `gh` as
+     `{owner}/{repo}`: in a clone of a fork, `gh` can fill those with the
+     upstream parent and open the PR there.
 
    End the report with `Next:` the PR; for a chunk, run `handoff`, commit
    its two files, push and mark it ready; then run `/reviewer:pr-review`, or, where this session has

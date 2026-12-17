@@ -9,7 +9,7 @@ such name is checked here, and a rename that misses one of them fails by name.
 Deterministic, no model: these read the files as text. Whether a skill
 triggers on the right prompt is behaviour, and belongs to the local evals.
 
-Six checks:
+Seven checks:
 
 * every SKILL.md and agent file has frontmatter in the one-line `key: value`
   form, with its required fields, a name that matches its directory or file,
@@ -27,7 +27,10 @@ Six checks:
 * a team's skill, its `dependencies` and the models table agree: every role
   it spawns has an agent file and is declared, every declared role is
   spawned, and every tier it names is in the table, in the phrasings listed
-  at section 6.
+  at section 6;
+* no shipped file names a `gh` command that goes through GitHub's GraphQL
+  API (`gh pr`, `gh issue`, `gh repo`): a Claude Code cloud session refuses
+  them, and `gh api` REST works wherever `gh` does.
 """
 
 from __future__ import annotations
@@ -846,8 +849,8 @@ def test_the_coverage_workflow_checks_the_branches_it_triggers_on():
     trigger = re.search(r"pull_request:\n\s+branches: \[([^\]]*)\]", workflow)
     assert trigger, "pull_request.branches is no longer a one-line list"
     branches = {b.strip().strip("'\"") for b in trigger.group(1).split(",")}
-    case = re.search(r"case [^\n]*baseRefName[^\n]* in\n(.*?)\n\s*esac", workflow, re.S)
-    assert case, "the Resolve step no longer has its baseRefName case"
+    case = re.search(r"case [^\n]*\.base\.ref[^\n]* in\n(.*?)\n\s*esac", workflow, re.S)
+    assert case, "the Resolve step no longer has its .base.ref case"
     arms = re.findall(r"^\s*([^\s)][^)]*)\)\s*check=true", case.group(1), re.M)
     assert len(arms) == 1, "expected one `<branches>) check=true ;;` arm"
     assert {a.strip().strip("'\"") for a in arms[0].split("|")} == branches
@@ -1377,3 +1380,55 @@ def test_a_built_in_agent_is_not_a_role(tmp_path: Path):
     skill = SAMPLE_SKILL + "4. Spawn `general-purpose` to tidy up.\n"
     team = _sample_team(tmp_path, ["coder", "checker"], skill)
     assert _sample_problems(team) == []
+
+
+# --- 7. GitHub calls go through REST -------------------------------------------
+
+# `gh pr …`, `gh issue …` and `gh repo …` are GraphQL-backed, and a Claude Code
+# cloud session refuses GraphQL. Either spelling: a command line, or the
+# argument list a script passes to subprocess.
+GRAPHQL_GH_RE = re.compile(
+    r"""\bgh\s+(pr|issue|repo)\b|["']gh["'],\s*["'](pr|issue|repo)["']"""
+)
+
+
+def _shipped_text_files() -> list[Path]:
+    return [*_tracked("plugins/*"), REPO / "README.md"]
+
+
+@pytest.mark.parametrize("path", _shipped_text_files(), ids=_rel)
+def test_no_shipped_file_names_a_graphql_gh_command(path: Path):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return
+    found = sorted({m.group(0) for m in GRAPHQL_GH_RE.finditer(text)})
+    assert not found, (
+        f"{_rel(path)} names {found}: spell the call as `gh api` REST "
+        "(`gh api repos/<owner>/<repo>/pulls…`), which a cloud session allows"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "`gh pr create --body-file x`",
+        "(`gh issue view 3`)",
+        'gh repo view "$(git remote get-url origin)"',
+        'cmd = ["gh", "pr", "view"]',
+    ],
+)
+def test_the_graphql_gh_scan_finds_the_commands(text: str):
+    assert GRAPHQL_GH_RE.search(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "`gh api repos/o/r/pulls -F body=@f`",
+        'cmd = ["gh", "api", "-X", "GET"]',
+        "the gh program, a PR",
+    ],
+)
+def test_the_graphql_gh_scan_passes_rest_calls(text: str):
+    assert not GRAPHQL_GH_RE.search(text)

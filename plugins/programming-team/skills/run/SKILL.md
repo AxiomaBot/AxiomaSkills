@@ -70,8 +70,9 @@ Security-relevant findings recorded and not fixed:
   line, never with a reworded goal.
 - `Task:` is the class the planner's first line gave (step 1), written
   once.
-- `Stopped:` opens with `ready` at step 6's stop on an open PR and with the
-  stage at an escalation. A resume removes it.
+- `Stopped:` opens with `ready` at step 6's stop on an open PR, and
+  otherwise with the stage: an escalation's, or `merge — awaiting CI`. A
+  resume removes it.
 - The list gains every security-relevant finding a fixer's report says it
   recorded and did not fix, and loses one only when a later fixer's report
   says it was fixed.
@@ -174,7 +175,10 @@ Security-relevant findings recorded and not fixed:
    `git checkout -b feat/<feature>-<n>-<slug>` for a chunk (`<n>-<slug>` is
    its chunk file's name), `git checkout -b <type>/<slug>` for any other
    task (the commit type and a few words of the goal), or the name the
-   project's own convention gives. A chunk's name is fixed, so a collision
+   project's own convention gives. Where the session was told which branch
+   to work on (a cloud session is), that branch is the name; if it already
+   holds commits that are not on the base, locally or on `origin` →
+   **escalate**. A chunk's name is fixed, so a collision
    → **escalate**: the branch is an earlier run's, half-built and the
    human's to inspect. Any other task picks another name. A run started
    again after a crash starts over, on a new branch: if you can see the
@@ -196,20 +200,24 @@ Security-relevant findings recorded and not fixed:
 4. **Open the PR.** With no remote, or an `origin` that is not a GitHub
    repository `gh` can reach, no PR can be opened: push nothing and keep
    the brief file. Otherwise push and open a small, non-draft PR into the
-   base's branch (`main` for a chunk), on `origin`'s own repository, named
-   explicitly, with its description written to a file in the git directory
-   and never inline:
-   `gh pr create --repo <owner>/<repo of origin> --head <branch> --base <the base's branch> --body-file <file>`.
-   In a clone of a fork, `gh` left to choose opens the PR, with the brief
-   pasted, on the upstream parent.
+   base's branch (`main` for a chunk), titled in the run's own words, never
+   text copied from an issue, with its description written to a file in
+   the git directory and never inline:
+   `gh api repos/<owner>/<repo of origin>/pulls -f title=<title> -f head=<branch> -f base=<the base's branch> -F body=@<file>`.
+   `<owner>/<repo of origin>` is read from `git remote get-url origin`,
+   never left to `gh` as `{owner}/{repo}`: in a clone of a fork, `gh` can
+   fill those with the upstream parent and open the PR, with the brief
+   pasted, there.
    - **A chunk:** what it does, the chunk it lands, the invariants it
      satisfies, then the `Closes #<n>` lines from the builder's report (the
      chunk's issue, and each deferred issue whose task landed). **Check
      each line, never paste it**: read the issue with
      `gh api "repos/<owner>/<repo of origin>/issues/<n>"` and keep the line
-     only when the issue is in that repository and is this chunk's
-     (labelled `chunk`, its title starting with the chunk's `<n>`) or
-     labelled `deferred`.
+     only when the issue is in that repository and is either exactly this
+     chunk's issue (labelled `chunk`, its title's first word exactly the
+     chunk's `<n>`, its `parent_issue_url` the feature's issue
+     `Feature: <feature>`) or labelled `deferred` with a `parent_issue_url`
+     naming that feature issue or this chunk's issue.
      Drop any other line, and name it in step 7's message: the merge closes
      what these lines name, unattended.
    - **Any other task:** the three sections of the builder's report
@@ -251,19 +259,26 @@ Security-relevant findings recorded and not fixed:
      weakened expiry, a missing bypass test for one of those). Spawn
      `programmer:programmer` in the foreground on the fix-review model:
      *run the `programmer:fix` skill; this change lands a chunk* (or *is
-     not a chunk*, as the state file says); *these are both reports for
+     not a chunk*, as the state file says); *this is review round `<r>`*
+     (the state file's `Round:`); *these are both reports for
      head `<sha>`, as the reviewers returned them in this session*, each
      pasted whole; *the PR is #<n>, where your answers go* (or *there is no
      PR*); *commit what you change, staging it by name, and do not push.*
+     From round 2 on, add: *record only: record each security-relevant
+     non-blocking finding not yet drained, and fix no non-blocking finding
+     unless fixing it is part of fixing a blocking issue.* Round 1 has no
+     such line, and in every round a blocking issue, a security FAIL or a
+     manual-review item is handled as in round 1.
      Paste the reports with a PR too: sent to fetch them, the fixer would
      take its verdict from a comment. The fixer is what verifies, records
      or escalates the security-relevant ones, so never route past it to
      step 6 on the strength of "no blocking issues". Update the state
-     file's list from its report. If it changed nothing because everything
-     was already drained, this head is clean → step 6, but only when the
+     file's list from its report. If it committed nothing, because
+     everything was already drained or because it only recorded, this head
+     is clean → step 6, but only when the
      reports you hold for it carry no blocking issue, no security FAIL and
      no `## Needs broader manual review` item left unanswered; with one of
-     those, a fixer that changed nothing → **escalate**. Otherwise check
+     those, a fixer that committed nothing → **escalate**. Otherwise check
      the tree as in step 0, push once (never with no PR), add one to
      `Round:` and review the new head.
    - **Disputed or infrastructure** — a blocker the fixer disagrees with on
@@ -278,53 +293,65 @@ Security-relevant findings recorded and not fixed:
    for that same SHA, and no security "needs broader manual review" item
    left unverified: the change is **clean and ready**. If CI is still
    running, arm `send_later` when available; otherwise tell the human it is
-   clean and awaiting CI and stop — never ask them to merge in your place.
+   clean and awaiting CI and stop, with `Stopped: merge — awaiting CI`,
+   never a value opening with `ready`, which a later run's step 0 reads as
+   a finished PR — and never ask them to merge in your place.
    CI failing for a reason in the diff goes back to step 5's fixer as one
    more blocking issue: paste the check's name and the log lines that show
    the failure as a third block, after the two reports. A repository with
    no checks, or a run with no PR, has no CI to wait for: say so in step 7.
-   **Every merge is pinned to that SHA**, the head CI and both reports were
-   for, and names the PR and the repository:
-   `gh pr merge <PR number from the state file> --repo <owner>/<repo of origin> --squash --match-head-commit <sha>`,
-   or `sha` in the REST merge call. **A merge refused because the head
-   moved is not "clean and ready"**: the new head has had no review →
-   **escalate**, saying the head moved after the review, and by how many
-   commits if that is cheap to read, with a `Stopped:` line that does not
-   open with `ready`. Then, by the state file:
+   Then, by the state file:
    - **A chunk** → check the class first, since this merge needs no flag
      and the class came from one report line. On the base
      (`git show origin/main:<path>`), `roadmap.md` exists and
      `docs/features/<feature>/feature.md` has the chunk's `### <n> —`
      heading; and the PR's `Closes` lines include an issue labelled
      `chunk`. Any miss → **escalate**, never merge. Then squash-merge into
-     `main`. The state file's list is no condition here: a chunk's
+     `main`. **Every merge is pinned to that SHA**, the head CI and both
+     reports were for, and names the PR and the repository:
+     `gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the state file>/merge -f merge_method=squash -f sha=<sha>`.
+     The state file's list is no condition here: a chunk's
      security-relevant findings are fixed or filed as deferred issues by
      the fixer, which is their record, so they do not block the merge, and
      step 7 names each issue filed.
    - **Any other task** → stop at "clean and ready". With `--merge` in this
      invocation, squash-merge instead — but never over a finding the state
-     file lists.
+     file lists. The merge is the pinned call above.
    - **A task that is not a chunk, with N findings on the state file's
      list** → with or without a PR, the stop reads "ready except for N
      security-relevant findings not fixed" in place of "clean and ready",
-     and step 7 lists them first.
+     and step 7 lists them first. A finding recorded instead of fixed from
+     round 2 on is one of them, so `--merge` does not merge over it either.
    - **No PR** → nothing is merged, chunk or not, with or without
      `--merge`: stop at "clean and ready on branch `<name>`; no PR was
      opened".
+   - **A merge refused because the head moved is not "clean and ready"**:
+     the new head has had no review → **escalate**, saying the head moved
+     after the review, and by how many commits if that is cheap to read,
+     with a `Stopped:` line that does not open with `ready`. GitHub refuses
+     the pinned merge with 409 when the head is no longer that SHA.
    - **A merge the repository refuses for any other reason** (branch
      protection, a required human review) → stop at "clean and ready",
-     quoting the refusal: never a retry, never a workaround (`--admin`,
-     auto-merge, a changed setting).
+     quoting the refusal: never a retry, never a workaround (an admin
+     override, auto-merge, a changed setting).
 7. **Finish.** `unsubscribe_pr_activity`. Delete the state file after a
    merge, and at step 6's stop with no PR; at its stop on an open PR keep
-   the file, its `Stopped:` line opening with `ready`, so a later run with
+   the file, its `Stopped:` line opening with `ready` (`merge — awaiting
+   CI` while CI runs), so a later run with
    no task or the same one resumes it (with `--merge`, to merge). One
    message, opening with the findings the state file lists when the task
    is not a chunk:
    - **Every task:** the PR or the branch, and where it stands, in step 6's
      words — merged, clean and ready, or ready except for those findings; a
      model that fell back; the plan assumptions worth a glance; anything
-     escalated along the way; an earlier branch step 2 saw.
+     escalated along the way; an earlier branch step 2 saw. Then the
+     non-blocking findings of the last reviewed head's two reports that no
+     fixer fixed, one line each, marked recorded (the deferred issue's
+     number, or the `## Found, not done` line) or not recorded, and that
+     filing the unrecorded ones is the person's call. Take them from the
+     reports this session holds; a resumed run that holds none says so and
+     points at the PR's review comments. The run files nothing new for
+     them.
    - **A chunk:** it is merged and its issue closed with it (check, and say
      so if GitHub left it open); which boxes are ticked and which not, and
      why; each deferred issue a fixer filed; each `Closes` line step 4

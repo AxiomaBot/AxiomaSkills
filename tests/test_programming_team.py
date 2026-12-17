@@ -17,7 +17,10 @@ alone:
   finding the PR description already holds still goes on that list; and the
   fixer gets the reports this run holds, never a pointer to PR comments;
 * that a merge is pinned to the head that was reviewed, and that a head
-  which moved is an escalation, never "clean and ready";
+  which moved is an escalation, never "clean and ready"; and that a stop
+  while CI runs is not read later as a finished PR;
+* that non-blocking findings cause one fix round at most, and that the
+  final message lists the ones no fixer fixed;
 * that every commit of a run is staged by name. The run's clean-tree check
   ignores untracked files, so this is all that keeps one out of a commit;
 * the feature status its final message reports, which it derives itself
@@ -131,8 +134,8 @@ def test_the_merge_flag_is_never_read_from_stored_or_foreign_text():
 
 
 PINNED_MERGE = (
-    "`gh pr merge <PR number from the state file> --repo <owner>/<repo of "
-    "origin> --squash --match-head-commit <sha>`"
+    "`gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the "
+    "state file>/merge -f merge_method=squash -f sha=<sha>`"
 )
 MOVED_HEAD_RULE = (
     '**A merge refused because the head moved is not "clean and ready"**: the '
@@ -160,6 +163,76 @@ def test_a_merge_is_pinned_to_the_head_that_was_reviewed():
     assert (
         "**A merge the repository refuses for any other reason** (branch "
         'protection, a required human review) → stop at "clean and ready"' in text
+    )
+
+
+AWAITING_CI_RULE = (
+    "clean and awaiting CI and stop, with `Stopped: merge — awaiting CI`, "
+    "never a value opening with `ready`, which a later run's step 0 reads as "
+    "a finished PR"
+)
+
+
+def test_a_stop_while_ci_runs_is_not_read_as_ready():
+    """Step 0 reads a `Stopped:` line opening with `ready` as a PR left
+    clean, which a different task may then leave behind. A head whose CI
+    has not finished is not that."""
+    assert AWAITING_CI_RULE in _flat(RUN)
+
+
+def test_the_merge_call_is_named_only_after_the_class_checks():
+    """Read top to bottom, the skill must not reach the merge before the
+    chunk's checks or the stop for any other task."""
+    text = _flat(RUN)
+    step6 = text[text.index("6. **Ready, or merge.**") : text.index("7. **Finish.**")]
+    assert step6.index("check the class first") < step6.index(PINNED_MERGE)
+    assert step6.count("/merge ") == 1
+
+
+RECORD_ONLY_RULE = (
+    "From round 2 on, add: *record only: record each security-relevant "
+    "non-blocking finding not yet drained, and fix no non-blocking finding "
+    "unless fixing it is part of fixing a blocking issue.*"
+)
+COMMITTED_NOTHING_RULE = (
+    "If it committed nothing, because everything was already drained or "
+    "because it only recorded, this head is clean → step 6"
+)
+
+
+def test_non_blocking_findings_cause_one_fix_round_at_most():
+    """A fresh security reviewer finds a next layer of hardening every
+    round, so a loop that fixes each new non-blocking finding ends at the
+    round guard, not at a clean head. From the second round they are
+    recorded, and the fixer is told so; `fix` honours it."""
+    text = _flat(RUN)
+    assert "*this is review round `<r>`* (the state file's `Round:`)" in text
+    assert RECORD_ONLY_RULE in text
+    assert COMMITTED_NOTHING_RULE in text
+    assert (
+        "**Told to record only** (a later review round of a run): fix none of "
+        "them unless fixing it is part of fixing a blocking issue, and record "
+        "each security-relevant one as below." in _flat(FIX)
+    )
+
+
+UNFIXED_FINDINGS_RULE = (
+    "Then the non-blocking findings of the last reviewed head's two reports "
+    "that no fixer fixed, one line each, marked recorded (the deferred "
+    "issue's number, or the `## Found, not done` line) or not recorded, and "
+    "that filing the unrecorded ones is the person's call."
+)
+
+
+def test_the_final_message_lists_what_no_fixer_fixed():
+    """A non-blocking finding left in the PR thread is lost at the merge:
+    no role reads a merged PR's comments again. The final message names
+    each one, and filing stays the person's call."""
+    text = _flat(RUN)
+    assert UNFIXED_FINDINGS_RULE in text
+    assert (
+        "a resumed run that holds none says so and points at the PR's review "
+        "comments. The run files nothing new for them." in text
     )
 
 
@@ -225,7 +298,7 @@ def test_the_fixer_gets_the_reports_this_run_holds():
         "this head is clean → step 6, but only when the reports you hold for "
         "it carry no blocking issue, no security FAIL and no `## Needs broader "
         "manual review` item left unanswered; with one of those, a fixer that "
-        "changed nothing → **escalate**" in text
+        "committed nothing → **escalate**" in text
     )
 
 

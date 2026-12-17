@@ -35,7 +35,7 @@ The owner's decisions this rests on, cited as D1–D20.
 | D15 | A managed project is expected to have the project manager installed. Without it the team stops before building a chunk, and says to install it |
 | D16 | `fix` needs both reports for the head, though the reviewer can run either of its two alone |
 | D17 | There is one brief file per working tree, replaced by the next task |
-| D18 | A task given as an issue ends its PR with `Closes #<n>` |
+| D18 | A task given as an issue ends its PR with `Closes #<n>` when the issue is `origin`'s repository's, and with `Refs <url>` for any other |
 | D19 | On a task that is not a chunk, a security-relevant finding recorded and not fixed changes the team's stop to "ready except for N security-relevant findings not fixed", listed first. No issue is filed for it automatically |
 | D20 | An attended `build` of a chunk opens its PR as a draft, so its `Closes #<n>` cannot merge before `handoff` has run. `Next:` says to run `handoff`, commit its two files, push, mark it ready, then run the reviewer |
 
@@ -76,7 +76,7 @@ goal and nothing else; the programmer writes the rest.
 |-----------------------|---------|
 | `<feature> <chunk>` | A chunk (section 3) |
 | Free text | The goal |
-| An issue link or number | The goal, from the issue's title and body. The PR says `Closes #<n>` for it. In a managed project, a `chunk` or `feature` issue is never read this way (section 3) |
+| An issue link or number | The goal, from the issue's title and body. The PR says `Closes #<n>` for it, or `Refs <url>` for another repository's issue (D18). In a managed project, a `chunk` or `feature` issue is never read this way (section 3) |
 | A path to a file | A task source, as an issue is: `plan` writes the brief from it. This working tree's own brief file is completed instead. In a managed project, a path under `docs/features/*/chunks/` is its chunk (section 3) |
 | Nothing | `build` builds the brief file already there, and `plan` completes it (sections 2 and 4). With none: attended, ask; otherwise stop |
 
@@ -175,7 +175,7 @@ feature and the chunk, and tells the fixer it spawns.
 |---|---------|----------------|
 | Brief | `docs/features/<feature>/chunks/<n>-<slug>.md`, committed with the chunk | `$(git rev-parse --git-dir)/task_brief.md`: inside the git directory, never in the worktree, never committed |
 | Branch | `feat/<feature>-<n>-<slug>` from `origin/main` | `<type>/<slug>` from `origin/<default>` after a fetch, or the local default branch with no remote: the commit type (`fix`, `feat`, `docs`, …) and a few words of the goal. `build` keeps a branch the person is already on, and a project's own convention wins |
-| PR description | What it does, the chunk it lands, the invariants it satisfies, the `Closes #<n>` lines | The report's three sections, then `## Task brief` holding the brief file whole (its `#` title line dropped, its `##` headings written as `###`), then `Closes #<n>` when its `Source:` is an issue |
+| PR description | What it does, the chunk it lands, the invariants it satisfies, the `Closes #<n>` lines | The report's three sections, then `## Task brief` holding the brief file whole (its `#` title line dropped, its `##` headings written as `###`), then `Closes #<n>` when its `Source:` is an issue of `origin`'s repository, `Refs <url>` for any other |
 | Out-of-scope find | A deferred issue ([`issues.md`](issues.md)) | One line under `## Found, not done`, in the report and the PR description. Nothing is filed unless a person asks (D2) |
 | Resume | The team's state file in the git directory: PR, branch, feature, chunk | The same file: PR and branch. By then the brief is in the PR description |
 

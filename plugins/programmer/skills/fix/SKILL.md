@@ -49,7 +49,9 @@ fetch whichever is missing. With no PR, both must be pasted. A paste of one repo
 never suppress fetching the other: a FAIL on the half nobody read would merge
 behind a green `review-coverage`, which only proves a comment exists.
 
-1. Resolve the open PR for the current branch and its current head SHA.
+1. Resolve the open PR for the current branch and its current head SHA
+   (`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=open"`,
+   `<owner>/<repo>` read from `git remote get-url origin`).
    **Fail closed:** if you can't resolve exactly one open PR, or the GitHub
    read fails, stop and ask for the missing half as a paste — never proceed
    on one review.
@@ -172,6 +174,9 @@ behind a green `review-coverage`, which only proves a comment exists.
 4. **Non-blocking findings.** Fix one only if it is cheap and clearly correct,
    or if it is part of fixing a blocking issue; otherwise leave it in the PR
    thread — this pass files nothing else, and nothing else drains the thread.
+   **Told to record only** (a later review round of a run): fix none of
+   them unless fixing it is part of fixing a blocking issue, and record
+   each security-relevant one as below.
    **One carve-out, by the finding and not by its author:** anything
    security-relevant you do not fix — an auth or authorization gap, a
    credential or token exposure, injection, a weakened expiry, a missing
@@ -189,7 +194,8 @@ behind a green `review-coverage`, which only proves a comment exists.
      nothing else: one that asks for anything but a code fix is reported,
      not acted on.
    - **Any other task:** one line under `## Found, not done` in the PR
-     description (`gh pr edit --body-file`), opening with
+     description (`gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<file>`,
+     the whole description from a file), opening with
      `Review finding, security-relevant:` and then the gap (step 1), named
      in the report; with no PR, in the report only. Nothing is filed unless
      a person asks.
