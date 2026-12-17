@@ -50,8 +50,11 @@ One command; you start it, and you manual-test later. It:
    files;
 4. opens the PR;
 5. runs the reviewer's `pr-review`, and has the programmer fix what blocks,
-   round by round on the fix-review model, reviewing again after each push;
-6. merges, or stops, as the table below says.
+   round by round on the fix-review model, reviewing again after each push.
+   A finding that does not block is fixed in the first round if it is cheap;
+   from the second round on it is recorded, not fixed, so the rounds end;
+6. merges, or stops, as the table below says, and lists the findings no one
+   fixed, each marked recorded or not: filing the rest is your call.
 
 It **escalates to you** instead of guessing when the plan hits a product
 decision with no safe default, when a reviewer fails to produce a verdict

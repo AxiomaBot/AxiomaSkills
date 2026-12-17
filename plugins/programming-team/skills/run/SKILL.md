@@ -176,8 +176,10 @@ Security-relevant findings recorded and not fixed:
    its chunk file's name), `git checkout -b <type>/<slug>` for any other
    task (the commit type and a few words of the goal), or the name the
    project's own convention gives. Where the session was told which branch
-   to work on (a cloud session is), that branch is the name; if it already
-   holds commits that are not on the base, locally or on `origin` →
+   to work on (a cloud session is), that branch is the name, and the one
+   place `-B` is right: start it from the base when it does not exist, or
+   holds nothing that is not on the base, or its PR has merged. A branch
+   of that name holding unmerged commits, locally or on `origin` →
    **escalate**. A chunk's name is fixed, so a collision
    → **escalate**: the branch is an earlier run's, half-built and the
    human's to inspect. Any other task picks another name. A run started
