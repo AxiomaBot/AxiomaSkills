@@ -71,22 +71,29 @@ which cannot ask, stop and return what is missing.
 - `--model <m>` → see the tier line above.
 
 With neither a PR nor `--branch`: the one open PR for the current branch
-(`gh pr list --repo <origin's nameWithOwner> --head <branch> --state open`)
-→ the PR form; no open PR, or no
+(`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch, URL-encoded>&state=open"`,
+`<owner>/<repo>` being `origin`'s, as step 1 reads it, counting only
+entries whose `.head.ref` is the branch, so a filter GitHub could not parse
+never resolves to another open PR) → the PR form; no open PR, or no
 `gh` or GitHub remote to ask → the local form on the current checkout;
 several → ask which.
 
 ## 1. Resolve the target
 
-- **PR form.** Read `origin`'s `nameWithOwner` from its URL
-  (`gh repo view "$(git remote get-url origin)" --json nameWithOwner`). A PR
+- **PR form.** `origin`'s `<owner>/<repo>` is the last two path segments
+  of `git remote get-url origin`, `.git` stripped; read
+  `gh api repos/<owner>/<repo> --jq .full_name` once and use what it
+  returns (a renamed repository answers with its current name). An error
+  there → stop and say so. On a host other than github.com, every call
+  passes `--hostname <host>`. A PR
   URL whose repository is not that one → refuse it now, saying so: this
   skill fetches the head from `origin` and posts there. Resolve the number
-  against it explicitly, never against `gh`'s default repository:
-  `gh pr view <n> --repo <origin's nameWithOwner> --json number,headRefOid,baseRefName`,
-  and pass the same `--repo` to every `gh pr` call below. The
-  head SHA is `headRefOid` and the base is `origin/<baseRefName>`. Run
-  `git fetch origin <baseRefName>`, then `git fetch origin pull/<n>/head`, and
+  against it explicitly, never against `gh`'s default repository (never
+  `{owner}/{repo}`, which `gh` fills from it):
+  `gh api repos/<owner>/<repo>/pulls/<n> --jq '.number, .head.sha, .base.ref'`,
+  and name the same repository in every `gh api` call below. The
+  head SHA is `.head.sha` and the base is `origin/<base ref>`. Run
+  `git fetch origin <base ref>`, then `git fetch origin pull/<n>/head`, and
   check that `git rev-parse FETCH_HEAD` equals the head SHA. If it does not,
   a push landed in between: read the PR again, once, and stop if they still
   differ — never review one SHA and post it as another.
@@ -180,7 +187,8 @@ so a reader of the comment alone never takes the verdict for one over them.
 Nothing else in the report changes.
 
 - **PR form**: post each as its own PR comment
-  (`gh pr comment <n> --repo <origin's nameWithOwner> --body-file <file>`).
+  (`gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`, the
+  report from a file, never inline).
   One comment per review per head; never edit an old comment in place.
 - **Local form**: put each in your reply, in the same form. Post nothing.
 - A reviewer that `--only` left out gets no comment and no report. On a PR

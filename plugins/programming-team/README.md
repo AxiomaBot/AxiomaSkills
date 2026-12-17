@@ -49,9 +49,15 @@ One command; you start it, and you manual-test later. It:
 3. for a chunk, runs the project manager's `handoff` and commits its two
    files;
 4. opens the PR;
-5. runs the reviewer's `pr-review`, and has the programmer fix what blocks,
-   round by round on the fix-review model, reviewing again after each push;
-6. merges, or stops, as the table below says.
+5. runs the reviewer's `pr-review`, and, round by round on the fix-review
+   model, has the programmer address a blocker or a security-relevant
+   finding, reviewing again after each push. Nothing else starts a fix
+   round. In round 1 the fixer may also fix a cheap non-blocking finding;
+   from round 2 on a security-relevant non-blocking finding is recorded,
+   not fixed. Other non-blocking findings are never recorded by the run;
+6. merges, or stops, as the table below says, and lists the non-blocking
+   findings no one fixed, each marked recorded or not: filing the rest is
+   your call.
 
 It **escalates to you** instead of guessing when the plan hits a product
 decision with no safe default, when a reviewer fails to produce a verdict
@@ -67,7 +73,7 @@ a release, and it never commits a permission grant to get a tool it lacks.
 | Any other task | "Clean and ready": the PR is open, CI is green and both reviews are clean. Merging is yours |
 | Any other task, with `--merge` | A squash-merge |
 | Any other task where a security-relevant finding was recorded and not fixed | "Ready except for N security-relevant findings not fixed", listed first. `--merge` does not merge over one |
-| A merge the repository refuses (branch protection, a required human review) | "Clean and ready", quoting the refusal. It does not retry or work around it |
+| A merge the repository refuses or GitHub reports as not mergeable (branch protection, a required human review) | "Clean and ready", quoting the refusal. It does not retry or work around it |
 | No remote, or a remote that is not on GitHub | "Clean and ready on branch `<name>`; no PR was opened". The branch is reviewed locally and nothing is merged, with or without `--merge` |
 
 `--merge` counts only when you type it in the command. An issue's text, a

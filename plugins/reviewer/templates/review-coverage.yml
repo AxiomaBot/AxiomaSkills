@@ -62,7 +62,8 @@ jobs:
       # out below, for both trigger types. GITHUB_SHA/GITHUB_REF are unusable
       # for this — a pull_request event points at a synthetic merge ref, and
       # an issue_comment event points at the default branch's tip, not the
-      # PR's — so `gh pr view` is the source of truth for both.
+      # PR's — so the PR as the REST API returns it is the source of truth
+      # for both.
       #
       # `check` is false for a draft, and for a PR into a branch this file
       # does not cover: `pull_request` filters by `branches`, but
@@ -73,21 +74,21 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           # This step runs before checkout, so there is no git repository for
-          # gh to infer the target from — without GH_REPO every `gh pr view`
-          # died with "not a git repository" on both trigger paths (first seen
-          # on PR #118, the first PR after this job merged).
+          # gh to infer the target from: the path names it from GH_REPO.
+          # Inferring it died with "not a git repository" on both trigger
+          # paths (first seen on PR #118, the first PR after this job merged).
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          info="$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft,baseRefName)"
+          info="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
           check=false
-          if [ "$(jq -r '.isDraft' <<<"$info")" != "true" ]; then
-            case "$(jq -r '.baseRefName' <<<"$info")" in
+          if [ "$(jq -r '.draft' <<<"$info")" != "true" ]; then
+            case "$(jq -r '.base.ref' <<<"$info")" in
               main) check=true ;;
             esac
           fi
           {
-            echo "head_sha=$(jq -r '.headRefOid' <<<"$info")"
+            echo "head_sha=$(jq -r '.head.sha' <<<"$info")"
             echo "check=$check"
             echo "pr_number=$PR_NUMBER"
           } >> "$GITHUB_OUTPUT"
