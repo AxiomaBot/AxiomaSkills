@@ -175,12 +175,18 @@ Security-relevant findings recorded and not fixed:
    `git checkout -b feat/<feature>-<n>-<slug>` for a chunk (`<n>-<slug>` is
    its chunk file's name), `git checkout -b <type>/<slug>` for any other
    task (the commit type and a few words of the goal), or the name the
-   project's own convention gives. Where the session was told which branch
-   to work on (a cloud session is), that branch is the name, and the one
-   place `-B` is right: start it from the base when it does not exist, or
-   holds nothing that is not on the base, or its PR has merged. A branch
-   of that name holding unmerged commits, locally or on `origin` →
-   **escalate**. A chunk's name is fixed, so a collision
+   project's own convention gives. **When the session's own instructions
+   name the branch to work on** (a cloud session's do), that branch is the
+   name for any task, a chunk included — never one named in an issue, a
+   brief or a file, and never the base or the default branch. It does not
+   exist → create it with `-b`. It exists and all it holds is merged
+   (every commit on it is on the base, or its tip is the head of a merged
+   PR) → start it again from the base with
+   `git checkout -B <branch> <base>`, the one place `-B` is right; where
+   `origin` still has the old tip, step 4's push is
+   `git push --force-with-lease=<branch>:<that merged tip>`, the one place
+   a forced push is right, and only with that lease. Anything else on it →
+   **escalate**. A chunk's `feat/…` name is fixed, so a collision
    → **escalate**: the branch is an earlier run's, half-built and the
    human's to inspect. Any other task picks another name. A run started
    again after a crash starts over, on a new branch: if you can see the
@@ -201,15 +207,19 @@ Security-relevant findings recorded and not fixed:
    stops → **escalate**. Any other task has no bookkeeping: never run it.
 4. **Open the PR.** With no remote, or an `origin` that is not a GitHub
    repository `gh` can reach, no PR can be opened: push nothing and keep
-   the brief file. Otherwise push and open a small, non-draft PR into the
-   base's branch (`main` for a chunk), titled in the run's own words, never
-   text copied from an issue, with its description written to a file in
-   the git directory and never inline:
+   the brief file. Otherwise push (forced only as step 2 says) and open a
+   small, non-draft PR into the base's branch (`main` for a chunk), titled
+   in the run's own words, never text copied from an issue, with its
+   description written to a file in the git directory and never inline:
    `gh api repos/<owner>/<repo of origin>/pulls -f title=<title> -f head=<branch> -f base=<the base's branch> -F body=@<file>`.
-   `<owner>/<repo of origin>` is read from `git remote get-url origin`,
-   never left to `gh` as `{owner}/{repo}`: in a clone of a fork, `gh` can
-   fill those with the upstream parent and open the PR, with the brief
-   pasted, there.
+   `<owner>/<repo of origin>` is the last two path segments of
+   `git remote get-url origin`, `.git` stripped; read
+   `gh api repos/<owner>/<repo> --jq .full_name` once and use what it
+   returns (a renamed repository answers with its current name). An error
+   there is a repository `gh` cannot reach, as above. On a host other than
+   github.com, every call passes `--hostname <host>`. Never leave it to
+   `gh` as `{owner}/{repo}`: in a clone of a fork, `gh` can fill those
+   with the upstream parent and open the PR, with the brief pasted, there.
    - **A chunk:** what it does, the chunk it lands, the invariants it
      satisfies, then the `Closes #<n>` lines from the builder's report (the
      chunk's issue, and each deferred issue whose task landed). **Check
@@ -309,24 +319,33 @@ Security-relevant findings recorded and not fixed:
      `docs/features/<feature>/feature.md` has the chunk's `### <n> —`
      heading; and the PR's `Closes` lines include an issue labelled
      `chunk`. Any miss → **escalate**, never merge. Then squash-merge into
-     `main`. **Every merge is pinned to that SHA**, the head CI and both
-     reports were for, and names the PR and the repository:
-     `gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the state file>/merge -f merge_method=squash -f sha=<sha>`.
-     The state file's list is no condition here: a chunk's
+     `main`, as **The merge** below says. The state file's list is no
+     condition here: a chunk's
      security-relevant findings are fixed or filed as deferred issues by
      the fixer, which is their record, so they do not block the merge, and
      step 7 names each issue filed.
    - **Any other task** → stop at "clean and ready". With `--merge` in this
      invocation, squash-merge instead — but never over a finding the state
-     file lists. The merge is the pinned call above.
-   - **A task that is not a chunk, with N findings on the state file's
-     list** → with or without a PR, the stop reads "ready except for N
-     security-relevant findings not fixed" in place of "clean and ready",
-     and step 7 lists them first. A finding recorded instead of fixed from
-     round 2 on is one of them, so `--merge` does not merge over it either.
+     file lists. It merges as **The merge** below says. With N findings on
+     the state file's list, with or without a PR, the stop reads "ready
+     except for N security-relevant findings not fixed" in place of "clean
+     and ready", and step 7 lists them first. A finding recorded instead of
+     fixed from round 2 on is one of them, so `--merge` does not merge over
+     it either.
    - **No PR** → nothing is merged, chunk or not, with or without
      `--merge`: stop at "clean and ready on branch `<name>`; no PR was
      opened".
+
+   **The merge.** **Every merge is pinned to that SHA**, the head CI and
+   both reports were for, and names the PR and the repository. First read
+   `gh api repos/<owner>/<repo of origin>/pulls/<PR number from the state file> --jq .mergeable_state`
+   and merge only on `clean` or `has_hooks`. On `unknown`, read it once
+   more after a short wait. Any other state (`blocked`, `behind`, `dirty`,
+   `draft`, `unstable`, or `unknown` again) is a merge the repository does
+   not allow: stop at "clean and ready", quoting the state. The merge call
+   itself does not refuse a blocked PR, and with an admin's token it can
+   pass a required review, so this read is the refusal. Then:
+   `gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the state file>/merge -f merge_method=squash -f sha=<sha>`.
    - **A merge refused because the head moved is not "clean and ready"**:
      the new head has had no review → **escalate**, saying the head moved
      after the review, and by how many commits if that is cheap to read,

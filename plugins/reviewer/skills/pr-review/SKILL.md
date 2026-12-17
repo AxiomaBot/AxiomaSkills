@@ -71,15 +71,21 @@ which cannot ask, stop and return what is missing.
 - `--model <m>` → see the tier line above.
 
 With neither a PR nor `--branch`: the one open PR for the current branch
-(`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=open"`,
-`<owner>/<repo>` being `origin`'s, as step 1 reads it) → the PR form; no open PR, or no
+(`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch, URL-encoded>&state=open"`,
+`<owner>/<repo>` being `origin`'s, as step 1 reads it, counting only
+entries whose `.head.ref` is the branch, so a filter GitHub could not parse
+never resolves to another open PR) → the PR form; no open PR, or no
 `gh` or GitHub remote to ask → the local form on the current checkout;
 several → ask which.
 
 ## 1. Resolve the target
 
-- **PR form.** Read `origin`'s `<owner>/<repo>` from its URL
-  (`git remote get-url origin`). A PR
+- **PR form.** `origin`'s `<owner>/<repo>` is the last two path segments
+  of `git remote get-url origin`, `.git` stripped; read
+  `gh api repos/<owner>/<repo> --jq .full_name` once and use what it
+  returns (a renamed repository answers with its current name). An error
+  there → stop and say so. On a host other than github.com, every call
+  passes `--hostname <host>`. A PR
   URL whose repository is not that one → refuse it now, saying so: this
   skill fetches the head from `origin` and posts there. Resolve the number
   against it explicitly, never against `gh`'s default repository (never

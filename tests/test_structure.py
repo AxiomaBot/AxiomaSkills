@@ -28,9 +28,11 @@ Seven checks:
   it spawns has an agent file and is declared, every declared role is
   spawned, and every tier it names is in the table, in the phrasings listed
   at section 6;
-* no shipped file names a `gh` command that goes through GitHub's GraphQL
-  API (`gh pr`, `gh issue`, `gh repo`): a Claude Code cloud session refuses
-  them, and `gh api` REST works wherever `gh` does.
+* no tracked file under `plugins/`, and not the root README, names `gh pr`,
+  `gh issue`, `gh repo` or `gh api graphql`, as a command line or as a
+  subprocess argument list (`"gh", "pr"`, `"gh", "api", "graphql"`): each
+  goes through GitHub's GraphQL API, which a Claude Code cloud session
+  refuses, and `gh api` REST works wherever `gh` does.
 """
 
 from __future__ import annotations
@@ -1384,11 +1386,13 @@ def test_a_built_in_agent_is_not_a_role(tmp_path: Path):
 
 # --- 7. GitHub calls go through REST -------------------------------------------
 
-# `gh pr …`, `gh issue …` and `gh repo …` are GraphQL-backed, and a Claude Code
-# cloud session refuses GraphQL. Either spelling: a command line, or the
-# argument list a script passes to subprocess.
+# `gh pr …`, `gh issue …`, `gh repo …` and `gh api graphql` go through GraphQL,
+# which a Claude Code cloud session refuses. Caught as a command line (`gh pr`)
+# or as the argument list a script passes to subprocess (`"gh", "pr"`,
+# `"gh", "api", "graphql"`), with any whitespace between the words.
 GRAPHQL_GH_RE = re.compile(
-    r"""\bgh\s+(pr|issue|repo)\b|["']gh["'],\s*["'](pr|issue|repo)["']"""
+    r"""\bgh\s+(?:pr|issue|repo|api\s+graphql)\b"""
+    r"""|["']gh["'],\s*(?:["'](?:pr|issue|repo)["']|["']api["'],\s*["']graphql["'])"""
 )
 
 
@@ -1416,6 +1420,8 @@ def test_no_shipped_file_names_a_graphql_gh_command(path: Path):
         "(`gh issue view 3`)",
         'gh repo view "$(git remote get-url origin)"',
         'cmd = ["gh", "pr", "view"]',
+        "gh api graphql -f query=x",
+        'cmd = ["gh", "api", "graphql"]',
     ],
 )
 def test_the_graphql_gh_scan_finds_the_commands(text: str):
@@ -1427,6 +1433,7 @@ def test_the_graphql_gh_scan_finds_the_commands(text: str):
     [
         "`gh api repos/o/r/pulls -F body=@f`",
         'cmd = ["gh", "api", "-X", "GET"]',
+        "gh api repos/o/r/graphs",
         "the gh program, a PR",
     ],
 )

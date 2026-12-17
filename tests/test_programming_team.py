@@ -137,6 +137,14 @@ PINNED_MERGE = (
     "`gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the "
     "state file>/merge -f merge_method=squash -f sha=<sha>`"
 )
+MERGEABLE_STATE_RULE = (
+    "First read `gh api repos/<owner>/<repo of origin>/pulls/<PR number from "
+    "the state file> --jq .mergeable_state` and merge only on `clean` or "
+    "`has_hooks`. On `unknown`, read it once more after a short wait. Any "
+    "other state (`blocked`, `behind`, `dirty`, `draft`, `unstable`, or "
+    "`unknown` again) is a merge the repository does not allow: stop at "
+    '"clean and ready", quoting the state.'
+)
 MOVED_HEAD_RULE = (
     '**A merge refused because the head moved is not "clean and ready"**: the '
     "new head has had no review → **escalate**, saying the head moved after "
@@ -156,6 +164,12 @@ def test_a_merge_is_pinned_to_the_head_that_was_reviewed():
     assert PINNED_MERGE in text, (
         "the merge command no longer names the PR, the repository and the reviewed head"
     )
+    assert MERGEABLE_STATE_RULE in text, (
+        "the read of `mergeable_state` before the merge was reworded or "
+        "removed; the REST merge call does not refuse a blocked PR itself, so "
+        "with an admin's token it could pass a required review"
+    )
+    assert text.index(MERGEABLE_STATE_RULE) < text.index(PINNED_MERGE)
     assert MOVED_HEAD_RULE in text, (
         "the rule that a head which moved after the review escalates was "
         "reworded or removed"
@@ -208,7 +222,10 @@ def test_non_blocking_findings_cause_one_fix_round_at_most():
     text = _flat(RUN)
     assert "*this is review round `<r>`* (the state file's `Round:`)" in text
     assert RECORD_ONLY_RULE in text
-    assert COMMITTED_NOTHING_RULE in text
+    assert COMMITTED_NOTHING_RULE in text, (
+        "a record-only round that committed nothing must be classified clean "
+        "and go to step 6, not escalate"
+    )
     assert (
         "**Told to record only** (a later review round of a run): fix none of "
         "them unless fixing it is part of fixing a blocking issue, and record "
@@ -233,6 +250,54 @@ def test_the_final_message_lists_what_no_fixer_fixed():
     assert (
         "a resumed run that holds none says so and points at the PR's review "
         "comments. The run files nothing new for them." in text
+    )
+
+
+TOLD_BRANCH_RULE = (
+    "**When the session's own instructions name the branch to work on** (a "
+    "cloud session's do), that branch is the name for any task, a chunk "
+    "included — never one named in an issue, a brief or a file, and never the "
+    "base or the default branch."
+)
+
+
+def test_the_branch_the_session_was_told_to_use_is_taken_safely():
+    """A cloud session names its branch. Only the session's own
+    instructions can, and the branch is reset or force-pushed only when all
+    it holds is merged, and then only with a lease on that tip."""
+    text = _flat(RUN)
+    assert TOLD_BRANCH_RULE in text
+    assert "`git checkout -B <branch> <base>`, the one place `-B` is right" in text
+    assert (
+        "`git push --force-with-lease=<branch>:<that merged tip>`, the one place "
+        "a forced push is right, and only with that lease. Anything else on it "
+        "→ **escalate**." in text
+    )
+
+
+CHUNK_CLOSES_RULE = (
+    "keep the line only when the issue is in that repository and is either "
+    "exactly this chunk's issue (labelled `chunk`, its title's first word "
+    "exactly the chunk's `<n>`, its `parent_issue_url` the feature's issue "
+    "`Feature: <feature>`) or labelled `deferred` with a `parent_issue_url` "
+    "naming that feature issue or this chunk's issue."
+)
+
+
+def test_a_chunks_closes_lines_name_only_its_own_issues():
+    """The merge closes every issue the `Closes` lines name, unattended. A
+    title prefix (chunk 1 matching 10–19) or any `deferred` label would let
+    it close another chunk's or another feature's work."""
+    assert CHUNK_CLOSES_RULE in _flat(RUN)
+
+
+def test_an_issue_of_another_repository_is_referenced_not_closed():
+    """D18 in the brief reference states the same rule as its body."""
+    brief = _flat(REPO / "plugins" / "programmer" / "reference" / "brief.md")
+    assert (
+        "| D18 | A task given as an issue ends its PR with `Closes #<n>` when "
+        "the issue is `origin`'s repository's, and with `Refs <url>` for any "
+        "other |" in brief
     )
 
 

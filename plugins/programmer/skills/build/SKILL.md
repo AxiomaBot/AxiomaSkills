@@ -181,11 +181,16 @@ This skill never runs `handoff` and never runs a review.
      that may come from an issue or a file, full of backticks. The title is
      your own words, never text copied from an issue:
      `gh api repos/<owner>/<repo of origin>/pulls -f title=<title> -f head=<branch> -f base=<base branch> -F body=@<file>`
-     (a chunk adds `-F draft=true`). Read `<owner>/<repo of origin>` from
-     `git remote get-url origin`, never leave it to `gh` as
-     `{owner}/{repo}`: in a clone of a fork, `gh` can fill those with the
-     upstream parent and open the PR there.
+     (a chunk adds `-F draft=true`). `<owner>/<repo of origin>` is the
+     last two path segments of `git remote get-url origin`, `.git`
+     stripped; read `gh api repos/<owner>/<repo> --jq .full_name` once and
+     use what it returns (a renamed repository answers with its current
+     name). An error there is no GitHub, as above. On a host other than
+     github.com, every call passes `--hostname <host>`. Never leave it to
+     `gh` as `{owner}/{repo}`: in a clone of a fork, `gh` can fill those
+     with the upstream parent and open the PR there.
 
    End the report with `Next:` the PR; for a chunk, run `handoff`, commit
-   its two files, push and mark it ready; then run `/reviewer:pr-review`, or, where this session has
+   its two files, push, and mark the draft ready on the PR's page on
+   GitHub; then run `/reviewer:pr-review`, or, where this session has
    no reviewer, say that no review has run.

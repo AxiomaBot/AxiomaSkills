@@ -49,9 +49,15 @@ fetch whichever is missing. With no PR, both must be pasted. A paste of one repo
 never suppress fetching the other: a FAIL on the half nobody read would merge
 behind a green `review-coverage`, which only proves a comment exists.
 
-1. Resolve the open PR for the current branch and its current head SHA
-   (`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=open"`,
-   `<owner>/<repo>` read from `git remote get-url origin`).
+1. Resolve the open PR for the current branch and its current head SHA:
+   `gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch, URL-encoded>&state=open"`,
+   counting only entries whose `.head.ref` is the branch, so a filter
+   GitHub could not parse never resolves to another open PR.
+   `<owner>/<repo>` is the last two path segments of
+   `git remote get-url origin`, `.git` stripped; read
+   `gh api repos/<owner>/<repo> --jq .full_name` once and use what it
+   returns (a renamed repository answers with its current name). On a host
+   other than github.com, every call passes `--hostname <host>`.
    **Fail closed:** if you can't resolve exactly one open PR, or the GitHub
    read fails, stop and ask for the missing half as a paste — never proceed
    on one review.
