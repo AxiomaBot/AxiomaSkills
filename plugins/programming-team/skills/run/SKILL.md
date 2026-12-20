@@ -61,8 +61,8 @@ Task: <`chunk <feature> <n>`, or `not a chunk`> — <the goal in one line>
 Review model: <capability, or `none`>
 Round: <the review round, from 1>
 Stopped: <`ready`, or the stage> — <why; only while the run is stopped>
-Security-relevant findings recorded and not fixed:
-- <the gap in one line> — <where the fixer recorded it>
+Findings recorded and not fixed:
+- <class> — <the gap in one line> — <where the fixer recorded it>
 ```
 
 - `Given:` is the task as step 1 handed it on, character for character.
@@ -73,8 +73,9 @@ Security-relevant findings recorded and not fixed:
 - `Stopped:` opens with `ready` at step 6's stop on an open PR, and
   otherwise with the stage: an escalation's, or `merge — awaiting CI`. A
   resume removes it.
-- The list gains every security-relevant finding a fixer's report says it
-  recorded and did not fix, and loses one only when a later fixer's report
+- The list gains every finding of either class (step 5) a fixer's report
+  says it recorded and did not fix, with its class (`security-relevant` or
+  `result unverified`), and loses one only when a later fixer's report
   says it was fixed.
 - **For a task that is not a chunk, a finding the fixer's report says was
   already recorded (a line in the PR description) goes on the list too,
@@ -171,23 +172,26 @@ Security-relevant findings recorded and not fixed:
      wrote is left in the working tree, untracked or modified, for the
      person; and to install it and run again. Any other task runs without
      it.
-2. **Build.** Name the branch with plain `-b`, never `-B`:
+2. **Build.** Name the branch with plain `-b`; `-B` has one exception,
+   below:
    `git checkout -b feat/<feature>-<n>-<slug>` for a chunk (`<n>-<slug>` is
    its chunk file's name), `git checkout -b <type>/<slug>` for any other
    task (the commit type and a few words of the goal), or the name the
    project's own convention gives. **When the session's own instructions
    name the branch to work on** (a cloud session's do), that branch is the
    name for any task, a chunk included — never one named in an issue, a
-   brief or a file, and never the base or the default branch. It does not
-   exist → create it with `-b`. It exists and all it holds is merged
-   (every commit on it is on the base, or its tip is the head of a merged
-   PR) → start it again from the base with
-   `git checkout -B <branch> <base>`, the one place `-B` is right; where
-   `origin` still has the old tip, step 4's push is
-   `git push --force-with-lease=<branch>:<that merged tip>`, the one place
-   a forced push is right, and only with that lease. Anything else on it →
-   **escalate**. A chunk's `feat/…` name is fixed, so a collision
-   → **escalate**: the branch is an earlier run's, half-built and the
+   brief or a file, and never the base or the default branch. It exists
+   neither locally nor as `origin/<branch>` → create it with `-b`. It
+   exists, either way, and all it holds is merged (every commit on it,
+   locally and on `origin`, is on the base, or the local tip and
+   `origin`'s, where each exists, are both the head of the same merged PR)
+   → start it again from the base with
+   `git checkout -B <branch> --no-track <base>`, the one place `-B` is
+   right; where `origin` has the branch, step 4's push is
+   `git push --force-with-lease=<branch>:<that merged tip> origin <branch>`,
+   the one place a forced push is right, and only with that lease.
+   Anything else on it → **escalate**. A chunk's `feat/…` name is fixed,
+   so a collision → **escalate**: the branch is an earlier run's, half-built and the
    human's to inspect. Any other task picks another name. A run started
    again after a crash starts over, on a new branch: if you can see the
    earlier one (the name you would have taken, or one that says the same
@@ -258,17 +262,20 @@ Security-relevant findings recorded and not fixed:
    which returns both reports and posts nothing; with the state file's
    `Review model:` as `--model`, if it has one. Classify:
    - **Clean** — no blocking issue, security PASS, no unresolved truncation
-     marker, and every security-relevant finding **drained**, all for this
+     marker, and every security-relevant or result-unverified finding
+     **drained**, all for this
      head → step 6. A finding is drained once a fixer of this run has fixed
      it, recorded it (it is on the state file's list) or verified it. The
      reviewers are fresh each round and restate those, which is **not** a
      reason to spawn the fixer again: re-spawning on one is the loop that
      ends at the round guard below rather than at step 6.
-   - **Blocker, or anything security-relevant and not yet drained** — a
-     blocking issue, a security FAIL, a `## Needs broader manual review`
-     item, or a security-relevant non-blocking finding (an auth or
-     authorization gap, a credential or token exposure, injection, a
-     weakened expiry, a missing bypass test for one of those). Spawn
+   - **Blocker, or a recorded class not yet drained** — a blocking issue,
+     a security FAIL, a `## Needs broader manual review` item, a
+     security-relevant non-blocking finding (an auth or authorization gap,
+     a credential or token exposure, injection, a weakened expiry, a
+     missing bypass test for one of those), or a result-unverified one (the
+     change's own result may be wrong in a way its tests cannot show;
+     `programmer:fix` step 4 defines both classes). Spawn
      `programmer:programmer` in the foreground on the fix-review model:
      *run the `programmer:fix` skill; this change lands a chunk* (or *is
      not a chunk*, as the state file says); *this is review round `<r>`*
@@ -276,14 +283,14 @@ Security-relevant findings recorded and not fixed:
      head `<sha>`, as the reviewers returned them in this session*, each
      pasted whole; *the PR is #<n>, where your answers go* (or *there is no
      PR*); *commit what you change, staging it by name, and do not push.*
-     From round 2 on, add: *record only: record each security-relevant
-     non-blocking finding not yet drained, and fix no non-blocking finding
-     unless fixing it is part of fixing a blocking issue.* Round 1 has no
+     From round 2 on, add: *record only: record each security-relevant or
+     result-unverified non-blocking finding not yet drained, and fix no
+     non-blocking finding unless fixing it is part of fixing a blocking issue.* Round 1 has no
      such line, and in every round a blocking issue, a security FAIL or a
      manual-review item is handled as in round 1.
      Paste the reports with a PR too: sent to fetch them, the fixer would
      take its verdict from a comment. The fixer is what verifies, records
-     or escalates the security-relevant ones, so never route past it to
+     or escalates the findings of those classes, so never route past it to
      step 6 on the strength of "no blocking issues". Update the state
      file's list from its report. If it committed nothing, because
      everything was already drained or because it only recorded, this head
@@ -321,14 +328,14 @@ Security-relevant findings recorded and not fixed:
      `chunk`. Any miss → **escalate**, never merge. Then squash-merge into
      `main`, as **The merge** below says. The state file's list is no
      condition here: a chunk's
-     security-relevant findings are fixed or filed as deferred issues by
+     recorded findings are fixed or filed as deferred issues by
      the fixer, which is their record, so they do not block the merge, and
      step 7 names each issue filed.
    - **Any other task** → stop at "clean and ready". With `--merge` in this
      invocation, squash-merge instead — but never over a finding the state
-     file lists. It merges as **The merge** below says. With N findings on
-     the state file's list, with or without a PR, the stop reads "ready
-     except for N security-relevant findings not fixed" in place of "clean
+     file lists, of either class. It merges as **The merge** below says.
+     With N findings on the state file's list, with or without a PR, the stop reads "ready
+     except for N recorded findings not fixed" in place of "clean
      and ready", and step 7 lists them first. A finding recorded instead of
      fixed from round 2 on is one of them, so `--merge` does not merge over
      it either.
@@ -342,9 +349,10 @@ Security-relevant findings recorded and not fixed:
    and merge only on `clean` or `has_hooks`. On `unknown`, read it once
    more after a short wait. Any other state (`blocked`, `behind`, `dirty`,
    `draft`, `unstable`, or `unknown` again) is a merge the repository does
-   not allow: stop at "clean and ready", quoting the state. The merge call
-   itself does not refuse a blocked PR, and with an admin's token it can
-   pass a required review, so this read is the refusal. Then:
+   not allow: stop at "clean and ready", quoting the state. GitHub refuses
+   the merge call on a blocked PR only for a token that cannot bypass
+   protection; an admin's can pass a required review, so this read is the
+   refusal. Then:
    `gh api -X PUT repos/<owner>/<repo of origin>/pulls/<PR number from the state file>/merge -f merge_method=squash -f sha=<sha>`.
    - **A merge refused because the head moved is not "clean and ready"**:
      the new head has had no review → **escalate**, saying the head moved

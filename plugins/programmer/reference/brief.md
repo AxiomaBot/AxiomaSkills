@@ -31,12 +31,12 @@ The owner's decisions this rests on, cited as D1–D20.
 | D11 | The repo test is the presence of `roadmap.md` and `docs/features/`, not a passing check: the programmer cannot run the project manager's script |
 | D12 | `build` plans a short brief at its own floor, and needs the planning floor for a full one |
 | D13 | A task that is not a chunk and is too large for one complete review is not built: the split is proposed, or returned when nobody is there |
-| D14 | Even with the merge flag, the team does not merge over a security-relevant finding that was recorded and not fixed |
+| D14 | Even with the merge flag, the team does not merge over a finding that was recorded and not fixed: security-relevant, or saying the result may be wrong where its tests cannot show it |
 | D15 | A managed project is expected to have the project manager installed. Without it the team stops before building a chunk, and says to install it |
 | D16 | `fix` needs both reports for the head, though the reviewer can run either of its two alone |
 | D17 | There is one brief file per working tree, replaced by the next task |
 | D18 | A task given as an issue ends its PR with `Closes #<n>` when the issue is `origin`'s repository's, and with `Refs <url>` for any other |
-| D19 | On a task that is not a chunk, a security-relevant finding recorded and not fixed changes the team's stop to "ready except for N security-relevant findings not fixed", listed first. No issue is filed for it automatically |
+| D19 | On a task that is not a chunk, a finding of either class recorded and not fixed (D14) changes the team's stop to "ready except for N recorded findings not fixed", listed first. No issue is filed for it automatically |
 | D20 | An attended `build` of a chunk opens its PR as a draft, so its `Closes #<n>` cannot merge before `handoff` has run. `Next:` says to run `handoff`, commit its two files, push, mark it ready, then run the reviewer |
 
 ## 1. The brief

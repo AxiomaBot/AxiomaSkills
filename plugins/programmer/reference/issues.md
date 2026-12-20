@@ -171,6 +171,6 @@ is the thing this layout removes.
 | `programmer:plan` | Nothing. It reads the chunk's issue and the deferred entries under it |
 | `programmer:build` | For a chunk, a deferred issue for what it finds out of scope, and `Closes #<n>` lines in the pull request body. For any other task, nothing unless a person asks |
 | `project-manager:handoff` | Nothing, except reopening a signed-off feature that takes new work |
-| `programmer:fix` | For a chunk, a deferred issue for a security-relevant finding it does not fix. For any other task, nothing unless a person asks |
+| `programmer:fix` | For a chunk, a deferred issue for a security-relevant or result-unverified finding it does not fix. For any other task, nothing unless a person asks |
 | `project-manager:retro`, `progress` and `check`, and the `reviewer` plugin's `pr-review` and its agents | Nothing |
 | The human | Closing a feature at sign-off, and anything on the board |
