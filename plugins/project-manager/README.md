@@ -270,7 +270,7 @@ from plan to merge, is `/programming-team:run <feature> <chunk>`, where the
 | 2 | `programmer:build <feature> <chunk>` | the chunk's `Build model:` | auto-accept | Nothing — it builds, commits and opens the chunk's PR as a draft |
 | 3 | `project-manager:handoff <feature> <chunk>` | coding | normal | Commit its two files, push, and mark the PR ready |
 | 4 | `reviewer:pr-review` | quality review, security review | normal | Read the verdicts |
-| 5 | `programmer:fix` | fix-review | normal | If a review blocks — **or flags anything security-relevant, even on an otherwise-clean head**: review the edits, commit and push them yourself (the fix skill never commits), then re-run `pr-review` on the new head |
+| 5 | `programmer:fix` | fix-review | normal | If a review blocks — **or flags anything security-relevant, or a result its tests cannot verify, even on an otherwise-clean head**: review the edits, commit and push them yourself (the fix skill never commits), then re-run `pr-review` on the new head |
 | 6 | Squash-merge | — | — | Once both reviews are clean for the head and CI is green |
 | 7 | Manual test at the checkpoint, sign off, release | — | — | Run the checklist, mark `done`, tag |
 
@@ -470,8 +470,9 @@ Who picks, and where it is recorded:
   escalated to you, never silently merged over.
 - **A clean head is a stop.** Non-blocking findings stay in the PR thread;
   nobody opens a push to file them. There is no harvest step anywhere
-  downstream. The one carve-out: a security-relevant observation, or a "needs
-  broader manual review" item, is `programmer:fix`'s to verify, fix, file
+  downstream. The carve-outs: a security-relevant observation, a finding
+  that the change's own result may be wrong where its tests cannot show it,
+  or a "needs broader manual review" item, is `programmer:fix`'s to verify, fix, file
   as a deferred issue, or escalate before merge — so one of those is what
   makes a head *not* clean, and is worth a `programmer:fix` run on its own. **Nothing
   else drains them.**

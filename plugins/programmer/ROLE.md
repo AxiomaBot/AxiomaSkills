@@ -34,8 +34,8 @@ the goal, and the brief (short or full, where it is, where it came from).
   also opens the PR: a draft for a chunk, until its bookkeeping is done.
   Delegated, it opens none and leaves the brief file for whoever does.
 - `fix`: each blocking issue fixed, disagreed with on file-and-line
-  evidence, or needing a manual step, and every security-relevant finding
-  recorded or escalated. Uncommitted unless asked.
+  evidence, or needing a manual step, and every security-relevant or
+  result-unverified finding recorded or escalated. Uncommitted unless asked.
 
 ## Skills
 

@@ -29,7 +29,7 @@ A typical run in a plain repo:
 ```
 /programmer:build "the CSV export drops rows whose name has a comma"
 /reviewer:pr-review
-/programmer:fix          # if a review blocks or flags anything security-relevant
+/programmer:fix          # if a review blocks or flags anything security-relevant or an unverified result
 ```
 
 Delegated, hand the job to the `programmer` subagent and say which skill:
@@ -61,7 +61,7 @@ shared service or concurrency, or needs more than one Verify line; it is
   into the description under `## Task brief` and deletes the file. An
   out-of-scope find goes under `## Found, not done`, and nothing is filed
   unless a person asks. A task given as an issue ends its PR with
-  `Closes #<n>`.
+  `Closes #<n>`, or `Refs <url>` for another repository's issue.
 
 The contract — the brief's fields, where everything lives, the report's
 shape, and what the team and the project manager may assume — is
