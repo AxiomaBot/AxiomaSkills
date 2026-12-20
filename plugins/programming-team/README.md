@@ -50,11 +50,13 @@ One command; you start it, and you manual-test later. It:
    files;
 4. opens the PR;
 5. runs the reviewer's `pr-review`, and, round by round on the fix-review
-   model, has the programmer address a blocker or a security-relevant
-   finding, reviewing again after each push. Nothing else starts a fix
+   model, has the programmer address a blocker, a security-relevant
+   finding, or one saying the result may be wrong where its tests cannot
+   show it, reviewing again after each push. Nothing else starts a fix
    round. In round 1 the fixer may also fix a cheap non-blocking finding;
-   from round 2 on a security-relevant non-blocking finding is recorded,
-   not fixed. Other non-blocking findings are never recorded by the run;
+   from round 2 on a non-blocking finding of those two classes is
+   recorded, not fixed. Other non-blocking findings are never recorded by
+   the run;
 6. merges, or stops, as the table below says, and lists the non-blocking
    findings no one fixed, each marked recorded or not: filing the rest is
    your call.
@@ -72,7 +74,7 @@ a release, and it never commits a permission grant to get a tool it lacks.
 | A chunk | A squash-merge into `main`, once CI is green and both reviews are clean for the same head |
 | Any other task | "Clean and ready": the PR is open, CI is green and both reviews are clean. Merging is yours |
 | Any other task, with `--merge` | A squash-merge |
-| Any other task where a security-relevant finding was recorded and not fixed | "Ready except for N security-relevant findings not fixed", listed first. `--merge` does not merge over one |
+| Any other task where a finding of those two classes was recorded and not fixed | "Ready except for N recorded findings not fixed", listed first. `--merge` does not merge over one |
 | A merge the repository refuses or GitHub reports as not mergeable (branch protection, a required human review) | "Clean and ready", quoting the refusal. It does not retry or work around it |
 | No remote, or a remote that is not on GitHub | "Clean and ready on branch `<name>`; no PR was opened". The branch is reviewed locally and nothing is merged, with or without `--merge` |
 
@@ -94,7 +96,7 @@ A run records where it is in `programming_team_state.md`, inside the git
 directory, so nothing is added to your working tree. It holds the PR, the
 branch, the task as you typed it, whether it is a chunk, the review round,
 and the
-security-relevant findings that were recorded and not fixed. Run the command
+findings of those two classes that were recorded and not fixed. Run the command
 again with no task, or with the same task typed the same way, and the team
 picks the run up: it reviews the current head again, since it never takes a
 verdict from a PR comment.

@@ -73,8 +73,9 @@ which cannot ask, stop and return what is missing.
 With neither a PR nor `--branch`: the one open PR for the current branch
 (`gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch, URL-encoded>&state=open"`,
 `<owner>/<repo>` being `origin`'s, as step 1 reads it, counting only
-entries whose `.head.ref` is the branch, so a filter GitHub could not parse
-never resolves to another open PR) → the PR form; no open PR, or no
+entries whose `.head.ref` is the branch and whose `.head.repo.full_name` is
+`origin`'s, so neither a filter GitHub could not parse nor a fork's PR from
+a branch of the same name ever matches) → the PR form; no open PR, or no
 `gh` or GitHub remote to ask → the local form on the current checkout;
 several → ask which.
 
@@ -251,11 +252,12 @@ this follows the reports in the same reply.
    generated, and every path diffed as text over a `-diff` attribute, which
    the security reviewer did see. None → say "none".
 6. Next step, when either report carries a blocking issue, a security FAIL,
-   a `## Needs broader manual review` item, or a security-relevant
+   a `## Needs broader manual review` item, a security-relevant
    non-blocking finding — an auth or authorization gap, a credential or
    token exposure, injection, a weakened expiry, or a missing bypass test
-   for one of those. **Name a fix skill only if this session's list of
-   available skills contains the `programmer:fix` skill**: then the next step is
+   for one of those — or a non-blocking finding that the change's own
+   result may be wrong in a way its tests cannot show. **Name a fix skill
+   only if this session's list of available skills contains the `programmer:fix` skill**: then the next step is
    that skill (on a PR it self-fetches both reports; with no PR, hand it the
    reports above). If the list does not contain it, name no skill at all:
    the next step is the person's, so list those items for them. Either way,

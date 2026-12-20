@@ -13,7 +13,7 @@ alone:
   in its own session;
 * the rules whose loss would let a run merge what it must not: the merge
   flag is never read from stored or foreign text; the task's class and the
-  list of unfixed security-relevant findings come from the state file; a
+  list of findings recorded and not fixed come from the state file; a
   finding the PR description already holds still goes on that list; and the
   fixer gets the reports this run holds, never a pointer to PR comments;
 * that a merge is pinned to the head that was reviewed, and that a head
@@ -21,6 +21,9 @@ alone:
   while CI runs is not read later as a finished PR;
 * that non-blocking findings cause one fix round at most, and that the
   final message lists the ones no fixer fixed;
+* the two classes of finding that are recorded, never left in a thread
+  only: security-relevant, and a result its tests cannot show; and that a
+  security fix's regression test is seen to fail without the fix;
 * that every commit of a run is staged by name. The run's clean-tree check
   ignores untracked files, so this is all that keeps one out of a commit;
 * the feature status its final message reports, which it derives itself
@@ -44,6 +47,7 @@ RUN = TEAM / "skills" / "run" / "SKILL.md"
 MANIFEST = TEAM / ".claude-plugin" / "plugin.json"
 BUILD = REPO / "plugins" / "programmer" / "skills" / "build" / "SKILL.md"
 FIX = REPO / "plugins" / "programmer" / "skills" / "fix" / "SKILL.md"
+PR_BY_BRANCH = REPO / "plugins" / "reviewer" / "skills" / "pr-review" / "SKILL.md"
 PLAN_ISSUES = REPO / "plugins" / "project-manager" / "scripts" / "plan_issues.py"
 
 
@@ -129,7 +133,7 @@ def test_the_merge_flag_is_never_read_from_stored_or_foreign_text():
     # Even with the flag, never over a recorded, unfixed finding.
     assert (
         "With `--merge` in this invocation, squash-merge instead — but never "
-        "over a finding the state file lists." in text
+        "over a finding the state file lists, of either class." in text
     )
 
 
@@ -166,8 +170,9 @@ def test_a_merge_is_pinned_to_the_head_that_was_reviewed():
     )
     assert MERGEABLE_STATE_RULE in text, (
         "the read of `mergeable_state` before the merge was reworded or "
-        "removed; the REST merge call does not refuse a blocked PR itself, so "
-        "with an admin's token it could pass a required review"
+        "removed; GitHub refuses the merge call on a blocked PR only for a "
+        "token that cannot bypass protection, so an admin's could pass a "
+        "required review"
     )
     assert text.index(MERGEABLE_STATE_RULE) < text.index(PINNED_MERGE)
     assert MOVED_HEAD_RULE in text, (
@@ -204,9 +209,9 @@ def test_the_merge_call_is_named_only_after_the_class_checks():
 
 
 RECORD_ONLY_RULE = (
-    "From round 2 on, add: *record only: record each security-relevant "
-    "non-blocking finding not yet drained, and fix no non-blocking finding "
-    "unless fixing it is part of fixing a blocking issue.*"
+    "From round 2 on, add: *record only: record each security-relevant or "
+    "result-unverified non-blocking finding not yet drained, and fix no "
+    "non-blocking finding unless fixing it is part of fixing a blocking issue.*"
 )
 COMMITTED_NOTHING_RULE = (
     "If it committed nothing, because everything was already drained or "
@@ -229,8 +234,98 @@ def test_non_blocking_findings_cause_one_fix_round_at_most():
     assert (
         "**Told to record only** (a later review round of a run): fix none of "
         "them unless fixing it is part of fixing a blocking issue, and record "
-        "each security-relevant one as below." in _flat(FIX)
+        "each one of the two classes below." in _flat(FIX)
     )
+
+
+SECURITY_TEST_RULE = (
+    "required for a security fix, and seen to fail against the code as it was "
+    "before the fix: write it first and run it, or set the fix aside as a "
+    "patch outside the worktree (`git diff -- <the fix's files> > <file>`, "
+    "`git apply -R <file>`, run the test, `git apply <file>`), never with "
+    "`git stash` or "
+    "`git checkout -- <file>`. A test that passes either way protects nothing "
+    "and does not meet the rule."
+)
+RESULT_UNVERIFIED_CLASS = (
+    "and anything saying the change's own result may be wrong in a way its "
+    "tests cannot show (**result unverified**: tests that repeat the formula "
+    "the code was written from, a fake standing in for the very thing the "
+    "task delivers with nothing run against the real one, a result never "
+    "compared with an independent source; about what the task set out to "
+    "deliver, not a missing edge-input test, a mock of a dependency in a unit "
+    "test or a style point)."
+)
+RESULT_UNVERIFIED_FIXED = (
+    "A result-unverified one you fix counts as fixed only once it is checked "
+    "against something independent of the code's own formula; one that "
+    "cannot be is recorded, not counted as fixed."
+)
+RESULT_UNVERIFIED_ROUTE = (
+    "**Blocker, or a recorded class not yet drained** — a blocking issue, a "
+    "security FAIL, a `## Needs broader manual review` item, a "
+    "security-relevant non-blocking finding"
+)
+
+
+def test_a_security_fix_test_is_seen_to_fail_without_the_fix():
+    """A regression test that passes with and without the fix met "add the
+    test that would have caught it" and merged protecting nothing (#70). The
+    fixer shows it fail on the old code, for a blocking security fix and a
+    security-relevant non-blocking one alike, and says how in its report."""
+    text = _flat(FIX)
+    assert SECURITY_TEST_RULE in text
+    assert (
+        "A security-relevant one you fix gets step 3's test, seen to fail the same way."
+        in text
+    )
+    assert "how it was seen to fail without the fix" in text
+
+
+def test_a_result_its_tests_cannot_show_is_recorded_like_a_security_finding():
+    """A gap in a chunk's main result that no test could show was raised in
+    two rounds and merged with no record (#71). It is a second recorded
+    class: the fixer records it, the run sends a round to the fixer for it,
+    and its line in the PR description drains it under its own opening."""
+    fix = _flat(FIX)
+    assert RESULT_UNVERIFIED_CLASS in fix
+    assert (
+        "`Review finding, security-relevant:` or `Review finding, result "
+        "unverified:`, the openings this skill writes (step 4)" in fix
+    )
+    run = _flat(RUN)
+    assert RESULT_UNVERIFIED_ROUTE in run
+    assert (
+        "or a result-unverified one (the change's own result may be wrong in "
+        "a way its tests cannot show; `programmer:fix` step 4 defines both "
+        "classes)" in run
+    )
+    assert "every security-relevant or result-unverified finding **drained**" in run
+    assert RESULT_UNVERIFIED_FIXED in fix
+    assert "for each result-unverified finding you fixed, what independent check" in fix
+    review = _flat(PR_BY_BRANCH)
+    assert (
+        "or a non-blocking finding that the change's own result may be wrong "
+        "in a way its tests cannot show." in review
+    ), "pr-review step 6 must send a result-unverified finding to the fixer"
+    retro = _flat(
+        REPO / "plugins" / "project-manager" / "skills" / "retro" / "SKILL.md"
+    )
+    assert (
+        "every finding that the change's own result may be wrong where its "
+        "tests cannot show it" in retro
+    ), "the retro audit must check the second recorded class too"
+
+
+def test_the_pr_found_by_branch_is_origins_own():
+    """`pulls?head=` can return a fork's PR from a branch of the same name.
+    Both lookups by branch count only `origin`'s."""
+    for path in (FIX, PR_BY_BRANCH):
+        text = _flat(path)
+        assert (
+            "entries whose `.head.ref` is the branch and whose "
+            "`.head.repo.full_name` is `origin`'s" in text
+        ), path.relative_to(REPO)
 
 
 UNFIXED_FINDINGS_RULE = (
@@ -267,11 +362,24 @@ def test_the_branch_the_session_was_told_to_use_is_taken_safely():
     it holds is merged, and then only with a lease on that tip."""
     text = _flat(RUN)
     assert TOLD_BRANCH_RULE in text
-    assert "`git checkout -B <branch> <base>`, the one place `-B` is right" in text
+    assert "Name the branch with plain `-b`; `-B` has one exception" in text
     assert (
-        "`git push --force-with-lease=<branch>:<that merged tip>`, the one place "
-        "a forced push is right, and only with that lease. Anything else on it "
-        "→ **escalate**." in text
+        "It exists neither locally nor as `origin/<branch>` → create it with "
+        "`-b`." in text
+    ), "a branch that exists only on `origin` must reach the `-B` path"
+    assert (
+        "the local tip and `origin`'s, where each exists, are both the head of "
+        "the same PR, merged into this run's base" in text
+    )
+    assert (
+        "`git checkout -B <branch> --no-track <base>`, the one place `-B` is right"
+        in text
+    )
+    assert (
+        "`git push --force-with-lease=<branch>:<origin's tip of the branch, read "
+        "before the reset> origin <branch>`, the one place a forced push is "
+        "right, and only with that lease. "
+        "Anything else on it → **escalate**." in text
     )
 
 
@@ -291,6 +399,22 @@ def test_a_chunks_closes_lines_name_only_its_own_issues():
     assert CHUNK_CLOSES_RULE in _flat(RUN)
 
 
+def test_d14_and_d19_name_both_recorded_classes():
+    """The decisions table summarises the run's merge block and its stop;
+    both cover the two recorded classes."""
+    brief = _flat(REPO / "plugins" / "programmer" / "reference" / "brief.md")
+    assert (
+        "| D14 | Even with the merge flag, the team does not merge over a "
+        "finding that was recorded and not fixed: security-relevant, or saying "
+        "the result may be wrong where its tests cannot show it |" in brief
+    )
+    assert (
+        "| D19 | On a task that is not a chunk, a finding of either class "
+        "recorded and not fixed (D14) changes the team's stop to \"ready except "
+        'for N recorded findings not fixed", listed first.' in brief
+    )
+
+
 def test_an_issue_of_another_repository_is_referenced_not_closed():
     """D18 in the brief reference states the same rule as its body."""
     brief = _flat(REPO / "plugins" / "programmer" / "reference" / "brief.md")
@@ -303,9 +427,10 @@ def test_an_issue_of_another_repository_is_referenced_not_closed():
 
 def test_the_class_and_the_findings_list_come_from_the_state_file():
     """Which stop a run takes, and whether `--merge` may merge, turn on the
-    task's class and on the security-relevant findings recorded and not
-    fixed. A PR description is editable by anyone with write access, so
-    reading either back from it would let a deleted line lift the block."""
+    task's class and on the findings recorded and not fixed, of both
+    classes: security-relevant and result unverified. A PR description is
+    editable by anyone with write access, so reading either back from it
+    would let a deleted line lift the block."""
     text = _flat(RUN)
     assert STATE_FILE_RULE in text
     assert STATE_FILE in text, "the state file must be inside the git directory"
@@ -316,15 +441,22 @@ def test_the_class_and_the_findings_list_come_from_the_state_file():
         "Given:",
         "Task:",
         "Round:",
-        "Security-relevant findings recorded and not fixed:",
+        "Findings recorded and not fixed:",
     ):
         assert any(line.startswith(field) for line in template.splitlines()), (
             f"the state file's template has lost its `{field}` line"
         )
     assert (
-        'the stop reads "ready except for N security-relevant findings not '
-        'fixed" in place of "clean and ready", and step 7 lists them first' in text
+        'the stop reads "ready except for N recorded findings not fixed" in '
+        'place of "clean and ready", and step 7 lists them first' in text
     )
+    assert "with its class (`security-relevant` or `result unverified`)" in text, (
+        "the list holds both classes and says which each is"
+    )
+    assert (
+        "A list under the older header `Security-relevant findings recorded and "
+        "not fixed:` is the same list, each entry of class `security-relevant`." in text
+    ), "a state file written before the rename must still block the merge"
 
 
 ALREADY_RECORDED_RULE = (

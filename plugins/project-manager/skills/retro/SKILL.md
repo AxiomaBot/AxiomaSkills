@@ -83,7 +83,9 @@ Target feature: **$ARGUMENTS**. If empty, ask which and stop.
    report for its SHA is an *unreviewed* head, and counting it as clean is the
    error this step exists to avoid.
    On each PR's **final** head, also check that every security-relevant
-   non-blocking finding and every `## Needs broader manual review` item ended
+   non-blocking finding, every finding that the change's own result may be
+   wrong where its tests cannot show it, and every
+   `## Needs broader manual review` item ended
    in a fix, a deferred issue, or a verification in the thread. That
    drain rule is what this workflow relies on in place of a harvest step, and
    this is the only thing that audits it; one left in a thread is a finding

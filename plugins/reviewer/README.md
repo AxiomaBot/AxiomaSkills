@@ -49,7 +49,8 @@ which starts the two reviewers one layer down and works at any setting.
 
 Run it after a PR opens and again after every push. A head whose report
 carries a blocking issue, a security FAIL, a "needs broader manual review"
-item or a security-relevant finding has a next step; the report names it.
+item, a security-relevant finding or one saying the change's result may be
+wrong where its tests cannot show it has a next step; the report names it.
 This role fixes nothing.
 
 ## What the reviewers see

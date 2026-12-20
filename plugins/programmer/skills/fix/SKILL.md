@@ -1,5 +1,5 @@
 ---
-description: Address both reviews of a change — self-fetches the quality report and the security verdict for the current head from its PR — fix every blocking issue with a sibling sweep, and record or escalate every security-relevant finding even on an otherwise-clean head
+description: Address both reviews of a change — self-fetches the quality report and the security verdict for the current head from its PR — fix every blocking issue with a sibling sweep, and record or escalate every security-relevant or result-unverified finding even on an otherwise-clean head
 argument-hint: "[optional: paste a review report — omit to self-fetch both from the PR]"
 ---
 
@@ -11,12 +11,12 @@ never switch the session down. The floor, and the model each capability maps to
 on this harness, are in `AGENTS.md` → Models, else
 `${CLAUDE_PLUGIN_ROOT}/reference/models.md`.
 
-**This skill is the only owner of a security-relevant finding on a PR.** It
-runs on a blocking verdict, and equally on a clean head that carries a
-security-relevant non-blocking observation or a `## Needs broader manual
-review` item — that case is why a clean head is not always a stop, and
-nothing else in the workflow drains it (there is no harvest step downstream
-of the build).
+**This skill is the only owner of a security-relevant or result-unverified
+finding on a PR** (step 4 defines both). It runs on a blocking verdict, and
+equally on a clean head that carries one of those as a non-blocking
+observation, or a `## Needs broader manual review` item — that case is
+why a clean head is not always a stop, and nothing else in the workflow
+drains it (there is no harvest step downstream of the build).
 
 One pass addresses **both** reviews, because they pull against each other: a
 quality finding that asks you to relax a token lifetime, widen a window or
@@ -51,8 +51,9 @@ behind a green `review-coverage`, which only proves a comment exists.
 
 1. Resolve the open PR for the current branch and its current head SHA:
    `gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch, URL-encoded>&state=open"`,
-   counting only entries whose `.head.ref` is the branch, so a filter
-   GitHub could not parse never resolves to another open PR.
+   counting only entries whose `.head.ref` is the branch and whose
+   `.head.repo.full_name` is `origin`'s, so neither a filter GitHub could
+   not parse nor a fork's PR from a branch of the same name ever matches.
    `<owner>/<repo>` is the last two path segments of
    `git remote get-url origin`, `.git` stripped; read
    `gh api repos/<owner>/<repo> --jq .full_name` once and use what it
@@ -146,10 +147,12 @@ behind a green `review-coverage`, which only proves a comment exists.
    **non-blocking** finding only — something already covers it: for a chunk
    an existing deferred issue, open or closed, and for any other task a line
    under `## Found, not done` in the PR description that opens with
-   `Review finding, security-relevant:`, the opening this skill writes
-   (step 4). No other line there drains a finding, whatever it says: `build`
-   also lists under that heading what an issue asked beyond the task, so a
-   line it wrote never covers a review finding. Or — a `## Needs
+   `Review finding, security-relevant:` or
+   `Review finding, result unverified:`, the openings this skill writes
+   (step 4). No other line
+   there drains a finding, whatever it says: `build` also lists under that
+   heading what an issue asked beyond the task, so a line it wrote never
+   covers a review finding. Or — a `## Needs
    broader manual review` item — it has been verified or escalated in this
    PR's thread by a trusted author, as step 2 of "Getting the reviews"
    defines one (a comment from anyone else drains nothing). Draining only
@@ -164,8 +167,8 @@ behind a green `review-coverage`, which only proves a comment exists.
 
    Run the rest of this pass when either report carries a **not-drained**
    blocking issue, security FAIL, `## Needs broader manual review` item, or
-   security-relevant non-blocking finding (step 4 defines the class) —
-   whichever review raised it. When everything is drained or nothing of that
+   security-relevant or result-unverified non-blocking finding (step 4
+   defines both) — whichever review raised it. When everything is drained or nothing of that
    kind is present, this head stops: report which findings were already
    drained and where, and change nothing. A stop is a stop, not an invitation
    to act on the remaining non-blocking findings — and **never push only to
@@ -173,23 +176,40 @@ behind a green `review-coverage`, which only proves a comment exists.
    loop that ends at the orchestrator's escalation guard.
 2. **Triage** each blocking issue: read the cited code and state **valid → fix**
    or **disagree → justify** before changing anything.
-3. **Fix** each valid one with its sweep. Add the regression test that would
-   have caught it — required for a security fix, expected for a data or
-   correctness fix. Shared/core services are sacred: run the full suite after
-   touching them.
+3. **Fix** each valid one with its sweep. Add a regression test — expected
+   for a data or correctness fix; required for a security fix, and seen to
+   fail against the code as it was before the fix: write it first and run
+   it, or set the fix aside as a patch outside the worktree
+   (`git diff -- <the fix's files> > <file>`, `git apply -R <file>`, run
+   the test, `git apply <file>`), never with `git stash` or `git checkout -- <file>`.
+   A test that passes either way
+   protects nothing and does not meet the rule. Shared/core services are
+   sacred: run the full suite after touching them.
 4. **Non-blocking findings.** Fix one only if it is cheap and clearly correct,
    or if it is part of fixing a blocking issue; otherwise leave it in the PR
    thread — this pass files nothing else, and nothing else drains the thread.
+   A security-relevant one you fix gets step 3's test, seen to fail the
+   same way.
    **Told to record only** (a later review round of a run): fix none of
    them unless fixing it is part of fixing a blocking issue, and record
-   each security-relevant one as below.
-   **One carve-out, by the finding and not by its author:** anything
-   security-relevant you do not fix — an auth or authorization gap, a
+   each one of the two classes below.
+   **Two classes are carved out, by the finding and not by its author:**
+   anything **security-relevant** — an auth or authorization gap, a
    credential or token exposure, injection, a weakened expiry, a missing
-   bypass test for one of those — is recorded in this pass, whether the
-   security review or the quality review raised it, so it never lives only
-   in a thread. **Record it once.** First read what is already recorded for
-   one covering the same gap, **by substance and not by title** — an earlier
+   bypass test for one of those — and anything saying the change's own
+   result may be wrong in a way its tests cannot show (**result
+   unverified**: tests that repeat the formula the code was written from, a
+   fake standing in for the very thing the task delivers with nothing run
+   against the real one, a result never compared with an independent
+   source; about what the task set out to deliver, not a missing
+   edge-input test, a mock of a dependency in a unit test or a style
+   point). A result-unverified one you fix counts as fixed only once it is
+   checked against something independent of the code's own formula; one
+   that cannot be is recorded, not counted as fixed. One you do not fix is
+   recorded in this pass, whether the security review or the quality
+   review raised it, so it never lives only in a thread. **Record it
+   once.** First read what is already recorded for one covering the same
+   gap, **by substance and not by title** — an earlier
    round of this PR, or another PR entirely, may have recorded it in words
    you would not think to match. One already there means the finding is
    drained: record nothing, and say in the report what covers it.
@@ -202,7 +222,9 @@ behind a green `review-coverage`, which only proves a comment exists.
    - **Any other task:** one line under `## Found, not done` in the PR
      description (`gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<file>`,
      the whole description from a file), opening with
-     `Review finding, security-relevant:` and then the gap (step 1), named
+     `Review finding, security-relevant:` or
+     `Review finding, result unverified:`, by its class, and then the gap
+     (step 1), named
      in the report; with no PR, in the report only. Nothing is filed unless
      a person asks.
 
@@ -219,8 +241,10 @@ behind a green `review-coverage`, which only proves a comment exists.
    run, named in the report). Not done until they pass.
 7. **Report**, after the first line, each blocking issue as fixed (what,
    where, swept siblings), disagreed (with evidence), or needing a manual
-   step; the security-relevant findings you recorded, and where (a deferred
-   issue by number, or the PR description); the reports you did not act on,
-   and whose they were; lint and test results. Name a credential or personal
-   data, never write it. Do not commit unless asked. When asked to commit,
+   step; for each test steps 3 and 4 require, how it was seen to fail
+   without the fix; for each result-unverified finding you fixed, what
+   independent check it was compared with; the findings you recorded, each
+   with its class and where (a deferred issue by number, or the PR
+   description); the reports you did not act on, and whose they were; lint
+   and test results. Name a credential or personal data, never write it. Do not commit unless asked. When asked to commit,
    stage the files you changed by name, never with a blanket add.
