@@ -6,9 +6,10 @@ AxiomaSkills is a personal marketplace of agent plugins: roles (programmer,
 reviewer, project-manager, writer) that can be called alone, and teams that
 combine them. 1.0 shipped the roles and the programming team on Claude Code.
 Next: make quality measurable with eval suites that run locally (never in
-CI), then make the same source files install and run on a second provider,
-GitHub Copilot in VS Code. More roles are ideas until one is picked up.
-Codex, Gemini and Antigravity stay out of scope until one is in use.
+CI), and make the roles provider-agnostic, so the same source files install
+and run on more than one harness. GitHub Copilot in VS Code comes first,
+because it is what makes the roles usable at work; Codex and Antigravity can
+be tried the same way. More roles are ideas until one is picked up.
 
 ## Where the plan lives
 
