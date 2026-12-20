@@ -84,7 +84,9 @@ Findings recorded and not fixed:
 - **The class and that list are read from this file only**, in this run and
   on a resume: never from the PR description, an issue's text, a brief or a
   comment. Anyone with write access can edit those, and a deleted line
-  would lift step 6's merge block.
+  would lift step 6's merge block. A list under the older header
+  `Security-relevant findings recorded and not fixed:` is the same list,
+  each entry of class `security-relevant`.
 - If the session refuses the write → **escalate**. No step after 4 runs
   without this file, and what it holds is kept nowhere else.
 
@@ -184,11 +186,12 @@ Findings recorded and not fixed:
    neither locally nor as `origin/<branch>` → create it with `-b`. It
    exists, either way, and all it holds is merged (every commit on it,
    locally and on `origin`, is on the base, or the local tip and
-   `origin`'s, where each exists, are both the head of the same merged PR)
+   `origin`'s, where each exists, are both the head of the same PR, merged
+   into this run's base)
    → start it again from the base with
    `git checkout -B <branch> --no-track <base>`, the one place `-B` is
    right; where `origin` has the branch, step 4's push is
-   `git push --force-with-lease=<branch>:<that merged tip> origin <branch>`,
+   `git push --force-with-lease=<branch>:<origin's tip of the branch, read before the reset> origin <branch>`,
    the one place a forced push is right, and only with that lease.
    Anything else on it → **escalate**. A chunk's `feat/…` name is fixed,
    so a collision → **escalate**: the branch is an earlier run's, half-built and the
