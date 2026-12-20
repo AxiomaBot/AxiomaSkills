@@ -241,8 +241,9 @@ def test_non_blocking_findings_cause_one_fix_round_at_most():
 SECURITY_TEST_RULE = (
     "required for a security fix, and seen to fail against the code as it was "
     "before the fix: write it first and run it, or set the fix aside as a "
-    "patch outside the worktree (`git diff -- <the fix's files> > <file>`, `git apply -R <file>`, "
-    "run the test, `git apply <file>`), never with `git stash` or "
+    "patch outside the worktree (`git diff -- <the fix's files> > <file>`, "
+    "`git apply -R <file>`, run the test, `git apply <file>`), never with "
+    "`git stash` or "
     "`git checkout -- <file>`. A test that passes either way protects nothing "
     "and does not meet the rule."
 )
