@@ -170,7 +170,12 @@ with its status and "blocked by" links, and the backlog.
 `reviewer` plugin's template, which this plugin cannot read. `setup` tells
 you which two files to copy from it, and `check` notes a project that has
 not: until you adopt it, nothing marks an unreviewed head. See the
-reviewer's [README](../reviewer/README.md#review-coverage).
+reviewer's [README](../reviewer/README.md#review-coverage). It also notes a
+`## Domain rules for code review` with no `**Who supplies the inputs:**`
+line, which `setup` asks you for: `plan`, `build` and both reviewers read
+from it what a trust boundary is, and without it they assume any input can
+arrive. A managed project set up before this line existed sees its passing
+check go from N notes to N+1 until it adds the line.
 
 `check` runs `scripts/workflow_check.py` and writes nothing.
 Exit 0 means every structural rule held, in the files and between the files
@@ -343,7 +348,7 @@ nothing in your project is ever regenerated from here.
 | `templates/roadmap.md` | `roadmap.md` | The Direction section `check` requires, and a note that the work items are issues. `check` rejects a `## Features`, `## Done` or `## Backlog` section: a second index is one that drifts |
 | `templates/weak-spots.md` | `docs/weak-spots.md` | Header, the expiry rule, the tag vocabulary, an empty five-column table. On a migration, seeded one line per recurring-blocker category from your old build prompt, anecdotes dropped |
 | `templates/feature.md` | `docs/features/<slug>/feature.md` | Written by `roadmap detail` per feature, not by `setup` itself |
-| `templates/agents-sections.md` | appended to `AGENTS.md` | The three `##` headings read *by name* by the skills and both reviewer agents: Domain rules for code review, Release model, Weak spots. Most of the content is yours and grows over time, except `## Weak spots` in full and `## Release model`'s three floor bullets, which are fixed by the method — `tests/test_bundled_copies.py` pins `fixture/AGENTS.md`'s copy of those to this template |
+| `templates/agents-sections.md` | appended to `AGENTS.md` | The three `##` headings read *by name* by the skills and both reviewer agents: Domain rules for code review (with its `**Who supplies the inputs:**` line), Release model, Weak spots. Most of the content is yours and grows over time, except `## Weak spots` in full and `## Release model`'s three floor bullets, which are fixed by the method — `tests/test_bundled_copies.py` pins `fixture/AGENTS.md`'s copy of those to this template |
 | `templates/pr-guards.yml` | `.github/workflows/pr-guards.yml` | Both jobs, not just one: a gitleaks secret scan on the PR's own commits, and the committed-permission-grant guard |
 | `templates/check_committed_permission_grants.py` | `scripts/` (run as `python3`) | Fails a PR whose tree contains **any** permission grant, in any tracked `.claude/settings*.json` at any depth: `allow`, `additionalDirectories`, a `defaultMode` other than `default`/`plan`, `enableAllProjectMcpServers`, or `enabledMcpjsonServers`. No base comparison — a grant that predates the workflow fails too, so there is nothing to grandfather in. Fails closed on a file it cannot read or parse. Stdlib-only, no `jq` |
 
@@ -506,7 +511,8 @@ gone: `auto-chunk <feature> <chunk>` →
 
 The check's last line now reads `layout check: …`, where it read
 `workflow check: …`, and a project with no review-coverage job gets
-`, 1 note(s)` on a passing run: `layout check: OK, 1 note(s)`. Anything
+`, 1 note(s)` on a passing run: `layout check: OK, 1 note(s)` (one more
+without a `**Who supplies the inputs:**` line). Anything
 that matched the old line, a CI step or a script, needs updating.
 
 ### Upgrading from `agentic-workflow` 0.7 or earlier

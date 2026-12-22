@@ -156,7 +156,10 @@ Spawn `reviewer:quality-reviewer` and `reviewer:security-reviewer` **in one
 message**, foreground — or only the one `--only` names. Give each a minimal
 prompt: the paths to its variant's `changed-files.txt` and `pr.diff`, the
 path of the review checkout (where it reads any other file it needs), and
-"PR #<n>" or "branch <name> against <base>". **Nothing else**: no PR title
+"PR #<n>" or "branch <name> against <base>"; and, only when `AGENTS.md`'s
+`**Who supplies the inputs:**` bullet, continuation lines included, differs
+in any way between `git show <base>:AGENTS.md` and the head's, the line
+"the who-supplies-the-inputs line differs from the base". **Nothing else**: no PR title
 or description, no summary of what the change is trying to do, no brief,
 chunk file or plan excerpt, no defence of decisions — not even one your own
 caller handed you.

@@ -33,6 +33,9 @@ The rules below are what the PR reviewer agents enforce when reviewing PRs
 (the `reviewer` plugin's `quality-reviewer` and `security-reviewer` agents
 read this section by name).
 
+- **Who supplies the inputs:** any caller of the widget functions in
+  `src/widgets.py`, a demo caller included, with arguments it chooses in
+  full.
 - No widget is read or written unless `widgets.store_enabled()` is true, and
   no widget reaches a demo caller unless `widgets.demo_enabled()` is true as
   well. There is no ungated read path.

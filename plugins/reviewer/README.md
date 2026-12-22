@@ -90,7 +90,10 @@ Nothing is required. When present, the reviewers read `AGENTS.md` → "Domain
 rules for code review" and "Release model", and `docs/weak-spots.md`; when
 absent they review against the code alone and say so in one line of their
 Summary. A diff that changes those files is judged by the rules as they were
-before it, and the change is itself reviewed. The skill reads `AGENTS.md` →
+before it, and the change is itself reviewed. The reviewers read what a
+trust boundary is from the Domain rules' `**Who supplies the inputs:**`
+line, and raise no finding that needs a supplier it rules out; a diff that
+touches that line is reviewed as if there were none. The skill reads `AGENTS.md` →
 Models from the base, never from the head under review, and otherwise uses
 its own [`reference/models.md`](reference/models.md), a copy of the
 marketplace's table kept byte for byte equal by this repo's tests.

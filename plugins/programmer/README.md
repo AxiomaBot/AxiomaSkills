@@ -70,7 +70,8 @@ shape, and what the team and the project manager may assume — is
 ## What it reads from a project
 
 Nothing is required. When present it reads `AGENTS.md` (Commands, Models,
-domain rules for code review), an architecture doc and `docs/weak-spots.md`,
+domain rules for code review, whose `**Who supplies the inputs:**` line
+says what a trust boundary is), an architecture doc and `docs/weak-spots.md`,
 and names in its report each one it did not find. With no commands in
 `AGENTS.md` it takes them from the repo's manifest and CI file and says
 which.

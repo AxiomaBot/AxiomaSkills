@@ -185,9 +185,15 @@ behind a green `review-coverage`, which only proves a comment exists.
    A test that passes either way
    protects nothing and does not meet the rule. Shared/core services are
    sacred: run the full suite after touching them.
-4. **Non-blocking findings.** Fix one only if it is cheap and clearly correct,
-   or if it is part of fixing a blocking issue; otherwise leave it in the PR
-   thread — this pass files nothing else, and nothing else drains the thread.
+4. **Non-blocking findings.** Fix one only if it is cheap, clearly correct
+   and about an input the system can receive, by the bar in the `build`
+   skill's Build section, or if it is part of fixing a blocking issue;
+   otherwise leave it in the PR thread — this pass files nothing else, and
+   nothing else drains the thread. One that fails the bar is named in the
+   report as not acted on, with the reason in a clause; a finding whose own
+   text says real use is not affected fails it. The bar decides only
+   whether you fix a finding, never whether one of the two classes below
+   is recorded.
    A security-relevant one you fix gets step 3's test, seen to fail the
    same way.
    **Told to record only** (a later review round of a run): fix none of
@@ -245,6 +251,7 @@ behind a green `review-coverage`, which only proves a comment exists.
    without the fix; for each result-unverified finding you fixed, what
    independent check it was compared with; the findings you recorded, each
    with its class and where (a deferred issue by number, or the PR
-   description); the reports you did not act on, and whose they were; lint
+   description); the non-blocking findings step 4's bar left unfixed, each
+   with why; the reports you did not act on, and whose they were; lint
    and test results. Name a credential or personal data, never write it. Do not commit unless asked. When asked to commit,
    stage the files you changed by name, never with a blanket add.

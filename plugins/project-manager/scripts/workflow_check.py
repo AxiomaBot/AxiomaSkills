@@ -60,11 +60,16 @@ What is checked, in order:
 * ``docs/weak-spots.md`` -- the five columns present, every row carrying all
   five, at most 30 rows.
 
-One more line is a **note**, not a finding: a project with no
-``review-coverage`` job in ``.github/workflows/``. Until it adopts the one
+Two more lines are **notes**, not findings. A project with no
+``review-coverage`` job in ``.github/workflows/``: until it adopts the one
 the ``reviewer`` plugin ships, nothing marks a head that nobody reviewed. The
 job is another plugin's template, which a project may adopt or not, so its
 absence never fails the check; the note says what to copy, and from where.
+And a ``## Domain rules for code review`` section with no
+``- **Who supplies the inputs:**`` bullet: the reviewers, ``plan`` and
+``build`` read what a trust boundary is from it, and without it they assume
+any input can arrive. A project set up before the line existed is not
+broken, so this is one line to add, never a failure.
 
 A file that cannot be *read* is itself a finding rather than a traceback.
 Directory traversal is not wrapped: an unreadable ``docs/features/`` still
@@ -412,6 +417,35 @@ def check_fences(root: Path, report: Report) -> None:
             report.fail(rel, "a code fence is opened and never closed")
 
 
+SUPPLIERS_LINE = re.compile(
+    r"^[ \t]*[-*][ \t]+\*\*Who supplies the inputs(?::\*\*|\*\*:)", re.I
+)
+"""The domain-rules bullet that says who supplies the project's inputs: a
+``-`` or ``*`` bullet, indented or not, the colon inside the bold or after it."""
+
+
+def has_suppliers_line(section: str) -> bool:
+    """Whether ``section`` holds the bullet outside a fenced code block."""
+    open_marker: str | None = None
+    for line in section.splitlines():
+        marker = _fence_marker(line)
+        if marker is not None:
+            if open_marker is None:
+                open_marker = marker
+            elif marker == open_marker:
+                open_marker = None
+        elif open_marker is None and SUPPLIERS_LINE.match(line):
+            return True
+    return False
+
+
+SUPPLIERS_NOTE = (
+    "`## Domain rules for code review` has no `- **Who supplies the inputs:**` "
+    "line, so the reviewers, plan and build treat any input as able to arrive. "
+    "Add one, as templates/agents-sections.md shows"
+)
+
+
 def check_sections(root: Path, report: Report) -> None:
     agents: str | None = None
     path = root / "AGENTS.md"
@@ -421,6 +455,9 @@ def check_sections(root: Path, report: Report) -> None:
             for title in AGENTS_SECTIONS:
                 if not has_section(agents, 2, title):
                     report.fail("AGENTS.md", f"missing section `## {title}`")
+            rules = sections(agents, 2).get(AGENTS_SECTIONS[0].lower())
+            if rules is not None and not has_suppliers_line(rules):
+                report.note("AGENTS.md", SUPPLIERS_NOTE)
     path = root / "CLAUDE.md"
     if path.exists():
         text = read_text(path, "CLAUDE.md", report)

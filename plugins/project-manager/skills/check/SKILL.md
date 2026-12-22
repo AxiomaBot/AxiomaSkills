@@ -1,5 +1,5 @@
 ---
-description: Verify a managed project's layout — the files, the AGENTS.md sections, a project's own model table, every depends-on entry, and the files against the plan's issues — and note a missing review-coverage job. Writes nothing.
+description: Verify a managed project's layout — the files, the AGENTS.md sections, a project's own model table, every depends-on entry, and the files against the plan's issues — and note a missing review-coverage job or "who supplies the inputs" line. Writes nothing.
 argument-hint: "[--offline]"
 ---
 
@@ -35,7 +35,9 @@ After the findings come **notes**, which never change the exit status. A
 project with no review-coverage job gets one: quote it, and say plainly that
 until the project adopts the `reviewer` plugin's job, nothing marks a head
 that nobody reviewed. The note says which two files to copy from that
-plugin, and where.
+plugin, and where. A project whose Domain rules section has no
+`**Who supplies the inputs:**` line gets one too: quote it as one line to
+add, never as a failure.
 
 What a pass does **not** mean: these are checks on the layout and on the
 shape of what the files claim, not on the behaviour they describe. A
