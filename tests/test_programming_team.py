@@ -24,6 +24,11 @@ alone:
 * the two classes of finding that are recorded, never left in a thread
   only: security-relevant, and a result its tests cannot show; and that a
   security fix's regression test is seen to fail without the fix;
+* the reachability bar its builder and fixer work to: no guard or test for
+  an input the system cannot receive, a refusal the entry point makes is
+  not repeated behind it, a doubt is settled by reading first, and the
+  fixer holds a non-blocking finding to the same bar without touching what
+  is recorded;
 * that every commit of a run is staged by name. The run's clean-tree check
   ignores untracked files, so this is all that keeps one out of a commit;
 * the feature status its final message reports, which it derives itself
@@ -47,6 +52,7 @@ RUN = TEAM / "skills" / "run" / "SKILL.md"
 MANIFEST = TEAM / ".claude-plugin" / "plugin.json"
 BUILD = REPO / "plugins" / "programmer" / "skills" / "build" / "SKILL.md"
 FIX = REPO / "plugins" / "programmer" / "skills" / "fix" / "SKILL.md"
+PLAN = REPO / "plugins" / "programmer" / "skills" / "plan" / "SKILL.md"
 PR_BY_BRANCH = REPO / "plugins" / "reviewer" / "skills" / "pr-review" / "SKILL.md"
 PLAN_ISSUES = REPO / "plugins" / "project-manager" / "scripts" / "plan_issues.py"
 
@@ -413,6 +419,72 @@ def test_d14_and_d19_name_both_recorded_classes():
         "recorded and not fixed (D14) changes the team's stop to \"ready except "
         'for N recorded findings not fixed", listed first.' in brief
     )
+
+
+SUPPLIERS_READ = (
+    "What a trust boundary is, and who can be the attacker, is read from "
+    "`AGENTS.md`'s `**Who supplies the inputs:**` line"
+)
+ROUND_THE_ENTRY_POINT = (
+    "An input that arrives only by going round the documented entry point is "
+    "not one the system receives"
+)
+DOUBT_SETTLED = 'only when neither settles it does "it can" stand.'
+
+
+def test_the_builder_does_not_guard_what_cannot_arrive():
+    """A measured run after the first bar still added guards real use
+    could not reach: refusals the entry point already made, runs that went
+    round the tool's own entry point, and doubts tipped toward adding (#69).
+    `build` and `plan` step 3 close all three, and read the trust boundary
+    from the project's own line, which a change to that line cannot move."""
+    build, plan = _flat(BUILD), _flat(PLAN)
+    for text in (build, plan):
+        assert SUPPLIERS_READ in text
+        assert ROUND_THE_ENTRY_POINT in text
+        assert DOUBT_SETTLED in text
+        assert "if in doubt, it can" not in text
+        assert "An auth, token or" in text
+    assert (
+        "A refusal made at the entry point is not repeated behind it: where a "
+        "validator, a schema or the caller's own check already refuses an "
+        "input, the code behind relies on that and gets no second guard and no "
+        "test for it." in build
+    )
+    assert (
+        "A line the change being built or fixed adds, removes or alters "
+        "settles nothing." in build
+    )
+    assert (
+        "a refusal the entry point already makes (a validator, a schema, the "
+        "caller's own check) gets no second invariant behind it" in plan
+    )
+    assert "unless this task's own change touches it" in plan
+
+
+def test_the_fixer_holds_non_blocking_findings_to_the_build_bar():
+    """A fixer added guards and tests for a finding whose own text said real
+    use is never affected (#69). Step 4 now fixes one only if it is about an
+    input the system can receive, and the bar never decides whether one of
+    the two recorded classes is recorded."""
+    fix = _flat(FIX)
+    assert (
+        "Fix one only if it is cheap, clearly correct and about an input the "
+        "system can receive, by the bar in the `build` skill's Build section, "
+        "or if it is part of fixing a blocking issue" in fix
+    )
+    assert (
+        "One that fails the bar is named in the report as not acted on, with "
+        "the reason in a clause; a finding whose own text says real use is not "
+        "affected fails it." in fix
+    )
+    assert (
+        "The bar decides only whether you fix a finding, never whether one of "
+        "the two classes below is recorded." in fix
+    )
+    assert "the non-blocking findings step 4's bar left unfixed, each with why" in fix
+    # The recorded classes are untouched by the bar.
+    assert "One you do not fix is recorded in this pass" in fix
 
 
 def test_an_issue_of_another_repository_is_referenced_not_closed():

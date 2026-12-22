@@ -11,6 +11,10 @@ The rules below are what the PR reviewer agents enforce when reviewing PRs
 read this section by name). State the business rules and authorisation model the code
 must hold to — the game rules, not implementation notes.
 
+- **Who supplies the inputs:** <who can reach this code, and through what:
+  from "only the owner and their own agent sessions, on their own machine,
+  so nothing crosses a trust boundary" to "anyone on the internet, through
+  <entry points>">
 - <rule>
 
 ---

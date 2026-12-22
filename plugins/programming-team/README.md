@@ -53,7 +53,8 @@ One command; you start it, and you manual-test later. It:
    model, has the programmer address a blocker, a security-relevant
    finding, or one saying the result may be wrong where its tests cannot
    show it, reviewing again after each push. Nothing else starts a fix
-   round. In round 1 the fixer may also fix a cheap non-blocking finding;
+   round. In round 1 the fixer may also fix a cheap non-blocking finding
+   about an input the system can receive;
    from round 2 on a non-blocking finding of those two classes is
    recorded, not fixed. Other non-blocking findings are never recorded by
    the run;

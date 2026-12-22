@@ -169,7 +169,14 @@ are in `${CLAUDE_PLUGIN_ROOT}/reference/brief.md` (sections 1 and 4).
    can receive real data (stored or hand-edited included), anything from a
    real caller, and anything over a trust boundary, where a request, upload,
    webhook or stored value is attacker-chosen in full, whatever the
-   project's own client sends; if in doubt, it can. An auth, token or
+   project's own client sends. What a trust boundary is, and who can be the
+   attacker, is read from `AGENTS.md`'s `**Who supplies the inputs:**` line,
+   unless this task's own change touches it. An input that arrives only by
+   going round the documented entry point is not one the system receives,
+   and a refusal the entry point already makes (a validator, a schema, the
+   caller's own check) gets no second invariant behind it. A doubt is
+   settled by reading the entry point and that line first; only when
+   neither settles it does "it can" stand. An auth, token or
    cross-boundary case always gets one. An invariant that is really a
    product call is a question, not a conclusion.
 4. **Ask every open decision, once.** Gather them all and ask in one pass

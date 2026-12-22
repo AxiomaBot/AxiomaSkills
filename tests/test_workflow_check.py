@@ -69,6 +69,7 @@ poetry run pytest
 ```
 
 ## Domain Rules for Code Review
+- **Who supplies the inputs:** the owner only.
 - rule
 
 ## Release model
@@ -348,6 +349,75 @@ def test_the_reviewer_template_is_a_review_coverage_job():
     template = REPO / "plugins" / "reviewer" / "templates" / "review-coverage.yml"
     ids = wc.job_ids(template.read_text(encoding="utf-8"))
     assert wc.REVIEW_COVERAGE_JOB_ID in ids
+
+
+# --- the "who supplies the inputs" note ----------------------------------------
+
+SUPPLIERS = "- **Who supplies the inputs:** the owner only.\n"
+SUPPLIERS_NOTE = f"AGENTS.md: note: {wc.SUPPLIERS_NOTE}"
+
+
+def test_no_suppliers_line_is_a_note_and_never_a_failure(project: Path, capsys):
+    """A project set up before the line existed still passes; the line is
+    one to add, and the check says so."""
+    _write(project, "AGENTS.md", AGENTS.replace(SUPPLIERS, ""))
+    assert _findings(project) == []
+    assert SUPPLIERS_NOTE in _notes(project)
+    args = ["--root", str(project), "--issues", str(project / "issues.json")]
+    assert wc.main(args) == 0
+    assert capsys.readouterr().out.rstrip().endswith("layout check: OK, 2 note(s)")
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # Under another section, it does not count.
+        ("- tags\n", "- tags\n- **Who supplies the inputs:** anyone.\n"),
+        # Nor as prose or a plain bullet inside the right one.
+        ("- rule\n", "Who supplies the inputs: anyone.\n- rule\n"),
+        ("- rule\n", "- Who supplies the inputs: anyone.\n- rule\n"),
+    ],
+)
+def test_the_suppliers_line_counts_only_as_a_domain_rules_bullet(
+    project: Path, old: str, new: str
+):
+    _write(project, "AGENTS.md", AGENTS.replace(SUPPLIERS, "").replace(old, new))
+    assert SUPPLIERS_NOTE in _notes(project)
+
+
+def test_the_suppliers_line_is_found_in_any_case(project: Path):
+    _write(project, "AGENTS.md", AGENTS.replace("Who supplies", "who Supplies"))
+    assert SUPPLIERS_NOTE not in _notes(project)
+
+
+def test_the_template_carries_the_suppliers_line():
+    """The note tells you to add the line as the template shows it."""
+    text = (PLUGIN / "templates" / "agents-sections.md").read_text(encoding="utf-8")
+    skeleton = text.split("```markdown\n", 1)[1].split("\n```", 1)[0]
+    rules = wc.sections(skeleton, 2)
+    assert any(
+        wc.SUPPLIERS_LINE.match(line)
+        for line in rules["domain rules for code review"].splitlines()
+    )
+
+
+def _flat_text(rel: str) -> str:
+    """A plugin file's text with each run of whitespace one space."""
+    return " ".join((PLUGIN / rel).read_text(encoding="utf-8").split())
+
+
+def test_setup_asks_for_the_suppliers_line_and_check_notes_it():
+    """`setup` asks for the line on a fresh project and a migration; `check`
+    says a project without it has one line to add, never a failure."""
+    setup = _flat_text("skills/setup/SKILL.md")
+    assert (
+        "Ask for the `**Who supplies the inputs:**` line the template puts under "
+        "Domain rules, on a fresh project and a migration alike" in setup
+    )
+    assert "missing `**Who supplies the inputs:**` line is one line to ask for" in setup
+    assert "quote it as one line to add, never as a failure" in _flat_text(
+        "skills/check/SKILL.md"
+    )
 
 
 # --- layout and sections -------------------------------------------------------

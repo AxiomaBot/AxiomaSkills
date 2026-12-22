@@ -23,7 +23,9 @@ Seven checks:
   settled;
 * every relative Markdown link, and the heading its anchor names, resolves;
 * the report headers that the programmer's `fix`, `retro` and the
-  review-coverage job read are pinned in one place;
+  review-coverage job read are pinned in one place, with the reviewers'
+  read of a project's "who supplies the inputs" line, which a diff that
+  touches the line cannot move;
 * a team's skill, its `dependencies` and the models table agree: every role
   it spawns has an agent file and is declared, every declared role is
   spawned, and every tier it names is in the table, in the phrasings listed
@@ -829,6 +831,31 @@ def test_each_report_opens_with_its_header_and_is_posted_verbatim():
     for header in ("# Code quality review", "# Security review verdict"):
         assert f'startswith("{header}")' in script
     assert 'marker="Reviewed head: ${head_sha}"' in script
+
+
+def test_the_reviewers_read_who_supplies_the_inputs_from_the_base():
+    """Both reviewers read the trust boundary from the project's own line
+    and raise no finding that needs a supplier it rules out. The line is
+    read from the head under review, so a diff that touches it settles
+    nothing: the reviewer reviews as if there were none, and says so. The
+    security reviewer never lets the line excuse what is not an input."""
+    line = "`**Who supplies the inputs:**`"
+    quality, security = _flat(QUALITY_AGENT), _flat(SECURITY_AGENT)
+    for text in (quality, security):
+        assert line in text
+        assert "needs a supplier" in text and "is not raised" in text
+        assert "when you cannot tell whether an input can arrive, assume it can" in text
+        assert (
+            f"A diff that adds, removes or changes the {line} line is reviewed "
+            "as if the project had no such line, and you say so" in text
+        )
+    assert "and you say so in one line of the Summary." in quality
+    assert "and you say so under `## Needs broader manual review`." in security
+    assert (
+        "The line narrows inputs only: it never excuses a committed secret, a "
+        "credential in a log, a workflow permission, a dependency or a "
+        "committed permission grant." in security
+    )
 
 
 def test_the_coverage_workflow_runs_the_script_the_reviewer_ships():

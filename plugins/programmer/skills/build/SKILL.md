@@ -87,9 +87,18 @@ used, and where you found them, in your report.
   system cannot actually receive, unless a `docs/weak-spots.md` row or an
   `AGENTS.md` domain rule requires it. It can receive real data (stored or
   hand-edited included), anything from a real caller, and anything over a
-  trust boundary, which is attacker-chosen in full; if in doubt, it can.
-  Add no failure-path test that only re-checks a refusal another test
-  covers at the same entry point for the same reason. An auth, token or
+  trust boundary, which is attacker-chosen in full. What a trust boundary
+  is, and who can be the attacker, is read from `AGENTS.md`'s
+  `**Who supplies the inputs:**` line. An input that arrives only by going
+  round the documented entry point is not one the system receives. A
+  refusal made at the entry point is not repeated behind it: where a
+  validator, a schema or the caller's own check already refuses an input,
+  the code behind relies on that and gets no second guard and no test for
+  it. A doubt is settled by reading the entry point and that line first;
+  only when neither settles it does "it can" stand. A line the change
+  being built or fixed adds, removes or alters settles nothing. Add no
+  failure-path test that only re-checks a refusal another test covers at
+  the same entry point for the same reason. An auth, token or
   cross-boundary refusal is tested at every entry point that must enforce
   it.
 - Shared/core services are sacred: run the full suite after touching them.
