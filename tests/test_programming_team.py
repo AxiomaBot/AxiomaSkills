@@ -445,6 +445,11 @@ def test_the_builder_does_not_guard_what_cannot_arrive():
         assert DOUBT_SETTLED in text
         assert "if in doubt, it can" not in text
         assert "An auth, token or" in text
+        assert (
+            "Neither of those two rules reaches over a trust boundary: there a "
+            "check made by the project's own client or caller is not a refusal, "
+            "and every reachable route is an entry point." in text
+        )
     assert (
         "A refusal made at the entry point is not repeated behind it: where a "
         "validator, a schema or the caller's own check already refuses an "

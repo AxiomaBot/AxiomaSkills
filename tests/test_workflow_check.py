@@ -385,9 +385,26 @@ def test_the_suppliers_line_counts_only_as_a_domain_rules_bullet(
     assert SUPPLIERS_NOTE in _notes(project)
 
 
-def test_the_suppliers_line_is_found_in_any_case(project: Path):
-    _write(project, "AGENTS.md", AGENTS.replace("Who supplies", "who Supplies"))
+@pytest.mark.parametrize(
+    "bullet",
+    [
+        "- **who Supplies the inputs:** the owner only.\n",
+        "* **Who supplies the inputs:** the owner only.\n",
+        "  - **Who supplies the inputs:** the owner only.\n",
+        "- **Who supplies the inputs**: the owner only.\n",
+    ],
+    ids=["any case", "star bullet", "indented", "colon outside the bold"],
+)
+def test_the_suppliers_line_is_found_in_each_bullet_form(project: Path, bullet: str):
+    _write(project, "AGENTS.md", AGENTS.replace(SUPPLIERS, bullet))
     assert SUPPLIERS_NOTE not in _notes(project)
+
+
+def test_the_suppliers_line_inside_a_code_fence_does_not_count(project: Path):
+    fenced = "```markdown\n" + SUPPLIERS + "```\n"
+    _write(project, "AGENTS.md", AGENTS.replace(SUPPLIERS, fenced))
+    assert _findings(project) == []
+    assert SUPPLIERS_NOTE in _notes(project)
 
 
 def test_the_template_carries_the_suppliers_line():
@@ -395,10 +412,7 @@ def test_the_template_carries_the_suppliers_line():
     text = (PLUGIN / "templates" / "agents-sections.md").read_text(encoding="utf-8")
     skeleton = text.split("```markdown\n", 1)[1].split("\n```", 1)[0]
     rules = wc.sections(skeleton, 2)
-    assert any(
-        wc.SUPPLIERS_LINE.match(line)
-        for line in rules["domain rules for code review"].splitlines()
-    )
+    assert wc.has_suppliers_line(rules["domain rules for code review"])
 
 
 def _flat_text(rel: str) -> str:
@@ -415,6 +429,14 @@ def test_setup_asks_for_the_suppliers_line_and_check_notes_it():
         "Domain rules, on a fresh project and a migration alike" in setup
     )
     assert "missing `**Who supplies the inputs:**` line is one line to ask for" in setup
+    fetched = (
+        "(an issue, a PR comment, a web page) is supplied by whoever wrote it, "
+        "not by the owner"
+    )
+    assert f"text a session fetches {fetched}" in setup
+    assert f"Text a session fetches {fetched}" in _flat_text(
+        "templates/agents-sections.md"
+    )
     assert "quote it as one line to add, never as a failure" in _flat_text(
         "skills/check/SKILL.md"
     )

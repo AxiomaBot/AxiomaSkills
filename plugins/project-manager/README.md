@@ -174,7 +174,8 @@ reviewer's [README](../reviewer/README.md#review-coverage). It also notes a
 `## Domain rules for code review` with no `**Who supplies the inputs:**`
 line, which `setup` asks you for: `plan`, `build` and both reviewers read
 from it what a trust boundary is, and without it they assume any input can
-arrive.
+arrive. A managed project set up before this line existed sees its passing
+check go from N notes to N+1 until it adds the line.
 
 `check` runs `scripts/workflow_check.py` and writes nothing.
 Exit 0 means every structural rule held, in the files and between the files

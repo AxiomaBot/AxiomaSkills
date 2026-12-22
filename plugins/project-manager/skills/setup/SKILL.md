@@ -89,7 +89,9 @@ Then, in order:
    `## Commands` section there too (lint, format, test, one fenced block —
    this project's own, there is no template for it). Ask for the
    `**Who supplies the inputs:**` line the template puts under Domain rules,
-   on a fresh project and a migration alike. Leave `## Models` out:
+   on a fresh project and a migration alike; text a session fetches (an
+   issue, a PR comment, a web page) is supplied by whoever wrote it, not by
+   the owner. Leave `## Models` out:
    the plugin's `${CLAUDE_PLUGIN_ROOT}/reference/models.md` applies until the
    project wants its own, and then the user copies that file in under
    `## Models` and tunes the *Recommended* and *Effort* columns and the

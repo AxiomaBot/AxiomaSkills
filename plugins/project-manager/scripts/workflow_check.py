@@ -417,8 +417,27 @@ def check_fences(root: Path, report: Report) -> None:
             report.fail(rel, "a code fence is opened and never closed")
 
 
-SUPPLIERS_LINE = re.compile(r"^-[ \t]+\*\*Who supplies the inputs:\*\*", re.I)
-"""The domain-rules bullet that says who supplies the project's inputs."""
+SUPPLIERS_LINE = re.compile(
+    r"^[ \t]*[-*][ \t]+\*\*Who supplies the inputs(?::\*\*|\*\*:)", re.I
+)
+"""The domain-rules bullet that says who supplies the project's inputs: a
+``-`` or ``*`` bullet, indented or not, the colon inside the bold or after it."""
+
+
+def has_suppliers_line(section: str) -> bool:
+    """Whether ``section`` holds the bullet outside a fenced code block."""
+    open_marker: str | None = None
+    for line in section.splitlines():
+        marker = _fence_marker(line)
+        if marker is not None:
+            if open_marker is None:
+                open_marker = marker
+            elif marker == open_marker:
+                open_marker = None
+        elif open_marker is None and SUPPLIERS_LINE.match(line):
+            return True
+    return False
+
 
 SUPPLIERS_NOTE = (
     "`## Domain rules for code review` has no `- **Who supplies the inputs:**` "
@@ -437,9 +456,7 @@ def check_sections(root: Path, report: Report) -> None:
                 if not has_section(agents, 2, title):
                     report.fail("AGENTS.md", f"missing section `## {title}`")
             rules = sections(agents, 2).get(AGENTS_SECTIONS[0].lower())
-            if rules is not None and not any(
-                SUPPLIERS_LINE.match(line) for line in rules.splitlines()
-            ):
+            if rules is not None and not has_suppliers_line(rules):
                 report.note("AGENTS.md", SUPPLIERS_NOTE)
     path = root / "CLAUDE.md"
     if path.exists():

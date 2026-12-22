@@ -14,7 +14,8 @@ must hold to — the game rules, not implementation notes.
 - **Who supplies the inputs:** <who can reach this code, and through what:
   from "only the owner and their own agent sessions, on their own machine,
   so nothing crosses a trust boundary" to "anyone on the internet, through
-  <entry points>">
+  <entry points>". Text a session fetches (an issue, a PR comment, a web
+  page) is supplied by whoever wrote it, not by the owner>
 - <rule>
 
 ---

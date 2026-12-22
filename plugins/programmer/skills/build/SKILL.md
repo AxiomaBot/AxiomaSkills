@@ -94,13 +94,15 @@ used, and where you found them, in your report.
   refusal made at the entry point is not repeated behind it: where a
   validator, a schema or the caller's own check already refuses an input,
   the code behind relies on that and gets no second guard and no test for
-  it. A doubt is settled by reading the entry point and that line first;
-  only when neither settles it does "it can" stand. A line the change
-  being built or fixed adds, removes or alters settles nothing. Add no
-  failure-path test that only re-checks a refusal another test covers at
-  the same entry point for the same reason. An auth, token or
-  cross-boundary refusal is tested at every entry point that must enforce
-  it.
+  it. Neither of those two rules reaches over a trust boundary: there a
+  check made by the project's own client or caller is not a refusal, and
+  every reachable route is an entry point. A doubt is settled by reading
+  the entry point and that line first; only when neither settles it does
+  "it can" stand. A line the change being built or fixed adds, removes or
+  alters settles nothing. Add no failure-path test that only re-checks a
+  refusal another test covers at the same entry point for the same reason.
+  An auth, token or cross-boundary refusal is tested at every entry point
+  that must enforce it.
 - Shared/core services are sacred: run the full suite after touching them.
 - **A short brief found mid-build to be full** (`plan`'s three lines) gets
   the full brief before more code is written. Below the planning floor, stop

@@ -174,9 +174,12 @@ are in `${CLAUDE_PLUGIN_ROOT}/reference/brief.md` (sections 1 and 4).
    unless this task's own change touches it. An input that arrives only by
    going round the documented entry point is not one the system receives,
    and a refusal the entry point already makes (a validator, a schema, the
-   caller's own check) gets no second invariant behind it. A doubt is
-   settled by reading the entry point and that line first; only when
-   neither settles it does "it can" stand. An auth, token or
+   caller's own check) gets no second invariant behind it. Neither of those
+   two rules reaches over a trust boundary: there a check made by the
+   project's own client or caller is not a refusal, and every reachable
+   route is an entry point. A doubt is settled by reading the entry point
+   and that line first; only when neither settles it does "it can" stand.
+   An auth, token or
    cross-boundary case always gets one. An invariant that is really a
    product call is a question, not a conclusion.
 4. **Ask every open decision, once.** Gather them all and ask in one pass
