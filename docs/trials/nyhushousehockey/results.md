@@ -7,8 +7,8 @@ pull request each, one `build-stage` skill, a `REVIEW.md`, and the owner's
 live and ran the tournament.
 
 `workflow-log.md` beside this file is the record: one entry per stage, written
-by the session that built it, moved here unchanged from the project's
-repository. This file is what was read out of it. Whether any of it becomes
+by the session that built it, copied here unchanged from the project's
+repository on 2026-12-27. The project keeps its log and goes on writing to it. This file is what was read out of it. Whether any of it becomes
 the method of this repository is decided after the second trial, on AxiomaBets
 (a bigger existing codebase), and is tracked in this repository's issues.
 
@@ -70,8 +70,8 @@ Written into the AxiomaBets copy of the skill
 - Look at a phone's screen, not at the whole page.
 - A bug is built like a small stage. A rule on two pages is one stage.
 - Planning a feature into stages is a skill of its own.
-- No workflow log: the stage report has a "Missing from the instructions"
-  line instead.
+- The workflow log is not a file: its lines are part of the stage report
+  comment on the pull request, which avoids the merge conflicts.
 - The review session starts inside the repository.
 
 ## Still open
@@ -86,3 +86,20 @@ Written into the AxiomaBets copy of the skill
 - Where the method fits: it relied on a spec that fits in one read, rules
   that can be checked by hand, one owner who answers fast, and a cheap fault
   in production.
+
+## Three voices to harvest
+
+Decided with the owner on 2026-12-29. A method is judged by three voices, and
+all three land in the project's own repository, so that one script here can
+collect them from every project.
+
+| Voice | Written by | Lands as |
+|---|---|---|
+| The builder | The session, at the end of a stage | The workflow-log lines of the stage report |
+| The owner | A session, after his yes; and what GitHub records anyway | An issue labelled `finding`; the pull request's review findings and rounds |
+| The users | The site's feedback, or the owner passing it on | An issue labelled `bug` or a feature request, tied to the stage that caused it |
+
+The owner's voice was the missing one. He does not use a keyword: a session
+notes what he says about the way of working and asks once, at the end,
+whether to log it. And his review is of the instructions (skills, agents,
+`CLAUDE.md`, `REVIEW.md`), not of the code: `/code-review` does that.
